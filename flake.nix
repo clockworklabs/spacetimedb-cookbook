@@ -24,7 +24,6 @@
           inherit system;
           config.allowUnfree = true;
           overlays = [
-            (import ./overlays/pnpm.nix)
             (import rust-overlay)
           ];
         };
