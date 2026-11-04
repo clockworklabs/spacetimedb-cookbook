@@ -10,6 +10,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "chess.js": "^1.4.0",
     "spacetimedb": "2.14.*"
   },
   "devDependencies": {

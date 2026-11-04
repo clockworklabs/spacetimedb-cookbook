@@ -10,7 +10,59 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export const Person = __t.object("Person", {
+// The tagged union or sum type for the algebraic type `EndReason`.
+export const EndReason = __t.enum("EndReason", {
+  Checkmate: __t.unit(),
+  Resignation: __t.unit(),
+  Stalemate: __t.unit(),
+  InsufficientMaterial: __t.unit(),
+  ThreefoldRepetition: __t.unit(),
+  FiftyMoveRule: __t.unit(),
+});
+export type EndReason = __Infer<typeof EndReason>;
+
+export const GameResult = __t.object("GameResult", {
+  get outcome() {
+    return Outcome;
+  },
+  get reason() {
+    return EndReason;
+  },
+  endedAt: __t.timestamp(),
+});
+export type GameResult = __Infer<typeof GameResult>;
+
+export const Match = __t.object("Match", {
+  id: __t.u64(),
+  createdBy: __t.identity(),
+  createdAt: __t.timestamp(),
+  white: __t.option(__t.identity()),
+  black: __t.option(__t.identity()),
+  get result() {
+    return __t.option(GameResult);
+  },
+});
+export type Match = __Infer<typeof Match>;
+
+export const Move = __t.object("Move", {
+  id: __t.u64(),
+  matchId: __t.u64(),
+  moveIndex: __t.u32(),
+  algebraicNotation: __t.string(),
+  playedAt: __t.timestamp(),
+});
+export type Move = __Infer<typeof Move>;
+
+// The tagged union or sum type for the algebraic type `Outcome`.
+export const Outcome = __t.enum("Outcome", {
+  WhiteWins: __t.unit(),
+  BlackWins: __t.unit(),
+  Draw: __t.unit(),
+});
+export type Outcome = __Infer<typeof Outcome>;
+
+export const User = __t.object("User", {
+  identity: __t.identity(),
   name: __t.string(),
 });
-export type Person = __Infer<typeof Person>;
+export type User = __Infer<typeof User>;

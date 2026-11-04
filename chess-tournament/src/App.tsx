@@ -1,70 +1,100 @@
-import { useState } from "react";
-import { tables, reducers } from "./module_bindings";
-import { useSpacetimeDB, useTable, useReducer } from "spacetimedb/react";
+import { useEffect, useState } from "react";
+import { useReducer, useSpacetimeDB, useTable } from "spacetimedb/react";
+import { reducers, tables } from "./module_bindings";
+import { displayName } from "./game";
+import { Lobby } from "./Lobby";
+import { MatchView } from "./MatchView";
 
-function App() {
-  const [name, setName] = useState("");
-
-  const conn = useSpacetimeDB();
-  const { isActive: connected } = conn;
-
-  // Subscribe to all people in the database
-  const [people] = useTable(tables.person);
-
-  const addReducer = useReducer(reducers.add);
-
-  const addPerson = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !connected) return;
-
-    // Call the add reducer
-    addReducer({ name: name });
-    setName("");
+// Minimal hash routing: "#/match/42" shows a match, anything else the lobby.
+function useRoute(): [bigint | null, (id: bigint | null) => void] {
+  const parse = () => {
+    const m = window.location.hash.match(/^#\/match\/(\d+)$/);
+    return m ? BigInt(m[1]) : null;
   };
+  const [matchId, setMatchId] = useState(parse);
+  useEffect(() => {
+    const onHash = () => setMatchId(parse());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const go = (id: bigint | null) => {
+    window.location.hash = id === null ? "" : `/match/${id}`;
+  };
+  return [matchId, go];
+}
 
+function NameEditor() {
+  const { identity, isActive } = useSpacetimeDB();
+  const [users] = useTable(tables.user);
+  const setName = useReducer(reducers.setName);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const current = displayName(users, identity);
+
+  if (!editing) {
+    return (
+      <button
+        className="secondary"
+        disabled={!isActive}
+        onClick={() => {
+          setDraft(current);
+          setEditing(true);
+        }}
+      >
+        {current} ✎
+      </button>
+    );
+  }
   return (
-    <div style={{ padding: "2rem" }}>
-      <h1>SpacetimeDB React App</h1>
-
-      <div style={{ marginBottom: "1rem" }}>
-        Status:{" "}
-        <strong style={{ color: connected ? "green" : "red" }}>
-          {connected ? "Connected" : "Disconnected"}
-        </strong>
-      </div>
-
-      <form onSubmit={addPerson} style={{ marginBottom: "2rem" }}>
-        <input
-          type="text"
-          placeholder="Enter name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          style={{ padding: "0.5rem", marginRight: "0.5rem" }}
-          disabled={!connected}
-        />
-        <button
-          type="submit"
-          style={{ padding: "0.5rem 1rem" }}
-          disabled={!connected}
-        >
-          Add Person
-        </button>
-      </form>
-
-      <div>
-        <h2>People ({people.length})</h2>
-        {people.length === 0 ? (
-          <p>No people yet. Add someone above!</p>
-        ) : (
-          <ul>
-            {people.map((person, index) => (
-              <li key={index}>{person.name}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <form
+      className="name-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setName({ name: draft }).then(
+          () => setEditing(false),
+          (err: Error) => alert(err.message),
+        );
+      }}
+    >
+      <input
+        autoFocus
+        value={draft}
+        maxLength={32}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <button type="submit">Save</button>
+    </form>
   );
 }
 
-export default App;
+export default function App() {
+  const { isActive } = useSpacetimeDB();
+  const [matchId, go] = useRoute();
+
+  return (
+    <div className="app">
+      <header className="top">
+        <h1 onClick={() => go(null)}>♞ Chess</h1>
+        <div className="top-right">
+          <span
+            className={`dot ${isActive ? "on" : "off"}`}
+            title={isActive ? "Connected" : "Disconnected"}
+          />
+          <NameEditor />
+        </div>
+      </header>
+      {matchId !== null && (
+        <a className="back" href="#">
+          ← Lobby
+        </a>
+      )}
+      <main>
+        {matchId === null ? (
+          <Lobby open={go} />
+        ) : (
+          <MatchView matchId={matchId} />
+        )}
+      </main>
+    </div>
+  );
+}
