@@ -6,3 +6,4 @@ dist
 
 spacetime.local.json
 *.tsbuildinfo
+agents/.tokens/

@@ -38,12 +38,14 @@ import CancelMatchReducer from "./cancel_match_reducer";
 import CreateMatchReducer from "./create_match_reducer";
 import JoinMatchReducer from "./join_match_reducer";
 import MakeMoveReducer from "./make_move_reducer";
+import PostTriviaReducer from "./post_trivia_reducer";
 import ResignReducer from "./resign_reducer";
 import SetNameReducer from "./set_name_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import CommentRow from "./comment_table";
 import MatchRow from "./match_table";
 import MoveRow from "./move_table";
 import UserRow from "./user_table";
@@ -52,6 +54,29 @@ import UserRow from "./user_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  comment: __table(
+    {
+      name: "comment",
+      indexes: [
+        {
+          accessor: "id",
+          name: "comment_id_idx_btree",
+          algorithm: "btree",
+          columns: ["id"],
+        },
+        {
+          accessor: "matchId",
+          name: "comment_match_id_idx_btree",
+          algorithm: "btree",
+          columns: ["matchId"],
+        },
+      ],
+      constraints: [
+        { name: "comment_id_key", constraint: "unique", columns: ["id"] },
+      ],
+    },
+    CommentRow,
+  ),
   match: __table(
     {
       name: "match",
@@ -121,6 +146,7 @@ const reducersSchema = __reducers(
   __reducerSchema("create_match", CreateMatchReducer),
   __reducerSchema("join_match", JoinMatchReducer),
   __reducerSchema("make_move", MakeMoveReducer),
+  __reducerSchema("post_trivia", PostTriviaReducer),
   __reducerSchema("resign", ResignReducer),
   __reducerSchema("set_name", SetNameReducer),
 );

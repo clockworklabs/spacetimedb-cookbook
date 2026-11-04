@@ -161,20 +161,29 @@ input {
 
 /* Match */
 .match {
-  display: flex;
-  gap: 1.5rem;
-  flex-wrap: wrap;
+  /* Board and panel side by side: the board takes what it can up to 560px,
+     always leaving the panel at least 260px (at 720px wide: ~410 + 260). */
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(260px, 1fr);
+  gap: 1rem;
+  align-items: start;
 }
 .match-board {
-  flex: 0 1 560px;
-  min-width: 280px;
+  min-width: 0;
 }
 .match-side {
-  flex: 1 1 220px;
   background: var(--panel);
   border-radius: 10px;
   padding: 1rem;
-  align-self: flex-start;
+}
+.match-side h2 {
+  margin-bottom: 0.25rem;
+}
+/* Too narrow for two columns: stack, with the panel under the board. */
+@media (max-width: 640px) {
+  .match {
+    grid-template-columns: 1fr;
+  }
 }
 .player {
   padding: 0.4rem 0;
@@ -194,7 +203,7 @@ input {
   list-style: none;
   padding: 0;
   margin: 0 0 1rem;
-  max-height: 320px;
+  max-height: 9.5em;
   overflow-y: auto;
   font-family: ui-monospace, monospace;
 }
@@ -207,6 +216,8 @@ input {
 /* Board */
 .board-wrap {
   position: relative;
+  /* Pieces are sized from the board's width, not the window's. */
+  container-type: inline-size;
 }
 .board {
   display: grid;
@@ -254,7 +265,7 @@ input {
   border: 5px solid rgba(0, 0, 0, 0.22);
 }
 .piece {
-  font-size: clamp(24px, 6.5vw, 54px);
+  font-size: 9.5cqi; /* A square is 12.5cqi. */
   line-height: 1;
   z-index: 1;
 }
@@ -303,4 +314,36 @@ input {
 .promotion-choices button {
   background: var(--light-sq);
   padding: 0.25rem 0.6rem;
+}
+
+/* Commentary */
+/* Full width under the board and panel. */
+.commentary {
+  grid-column: 1 / -1;
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 1rem;
+}
+.commentary h3 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+.commentary article {
+  margin-bottom: 1rem;
+}
+.commentary article header {
+  font-size: 0.85rem;
+}
+.commentary article p {
+  margin: 0.3rem 0 0;
+  line-height: 1.5;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.commentary code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+  background: var(--bg);
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
 }

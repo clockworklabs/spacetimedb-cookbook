@@ -10,6 +10,23 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
+export const Agent = __t.object("Agent", {
+  identity: __t.identity(),
+});
+export type Agent = __Infer<typeof Agent>;
+
+export const Comment = __t.object("Comment", {
+  id: __t.u64(),
+  matchId: __t.u64(),
+  moveId: __t.u64(),
+  get persona() {
+    return Persona;
+  },
+  text: __t.string(),
+  postedAt: __t.timestamp(),
+});
+export type Comment = __Infer<typeof Comment>;
+
 // The tagged union or sum type for the algebraic type `EndReason`.
 export const EndReason = __t.enum("EndReason", {
   Checkmate: __t.unit(),
@@ -60,6 +77,13 @@ export const Outcome = __t.enum("Outcome", {
   Draw: __t.unit(),
 });
 export type Outcome = __Infer<typeof Outcome>;
+
+// The tagged union or sum type for the algebraic type `Persona`.
+export const Persona = __t.enum("Persona", {
+  Player: __t.identity(),
+  Trivia: __t.unit(),
+});
+export type Persona = __Infer<typeof Persona>;
 
 export const User = __t.object("User", {
   identity: __t.identity(),

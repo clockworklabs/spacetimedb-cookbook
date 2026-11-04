@@ -76,7 +76,38 @@ const move = table(
   },
 );
 
-const spacetimedb = schema({ user, match, move });
+// Who a comment is from: a human (by identity) or one of the agents.
+const Persona = t.enum("Persona", {
+  player: t.identity(),
+  trivia: t.unit(),
+});
+
+// Commentary on a match, pinned to the move it was written about. Order by
+// `postedAt`; the auto-inc id is only a row key.
+const comment = table(
+  { name: "comment", public: true },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    matchId: t.u64().index("btree"),
+    moveId: t.u64(),
+    persona: Persona,
+    text: t.string(),
+    postedAt: t.timestamp(),
+  },
+);
+
+// Identities allowed to post as an agent persona. Private, and maintained by
+// the database owner directly:
+//
+//   spacetime sql <db> "INSERT INTO agent (identity) VALUES (0x...)"
+const agent = table(
+  { name: "agent" },
+  {
+    identity: t.identity().primaryKey(),
+  },
+);
+
+const spacetimedb = schema({ user, match, move, comment, agent });
 export default spacetimedb;
 
 type Ctx = ReducerCtx<InferSchema<typeof spacetimedb>>;
@@ -250,5 +281,32 @@ export const resign = spacetimedb.reducer(
     } else {
       throw new SenderError("You are not playing in this match");
     }
+  },
+);
+
+export const postTrivia = spacetimedb.reducer(
+  { matchId: t.u64(), moveId: t.u64(), text: t.string() },
+  (ctx, { matchId, moveId, text }) => {
+    if (!ctx.db.agent.identity.find(ctx.sender)) {
+      throw new SenderError(
+        `${ctx.sender.toHexString()} is not an authorised agent`,
+      );
+    }
+    findMatch(ctx, matchId);
+    const commentedMove = ctx.db.move.id.find(moveId);
+    if (!commentedMove || commentedMove.matchId !== matchId) {
+      throw new SenderError(`Move ${moveId} is not part of match ${matchId}`);
+    }
+    if (text.trim().length === 0) {
+      throw new SenderError("Comment is empty");
+    }
+    ctx.db.comment.insert({
+      id: 0n,
+      matchId,
+      moveId,
+      persona: { tag: "trivia" },
+      text: text.trim(),
+      postedAt: ctx.timestamp,
+    });
   },
 );

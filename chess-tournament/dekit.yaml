@@ -1,4 +1,8 @@
 tasks:
   vite:
-    cmd: ["pnpm", "dev"]
+    cmd: [pnpm, dev]
     autostart: true
+  ollama:
+    cmd: [ollama, serve]
+  trivia:
+    cmd: [pnpm, trivia, "1"]

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useReducer, useSpacetimeDB, useTable } from "spacetimedb/react";
 import { reducers, tables } from "./module_bindings";
 import { Board } from "./Board";
+import { Commentary } from "./Commentary";
 import {
   describeResult,
   displayName,
@@ -123,6 +124,7 @@ export function MatchView({ matchId }: { matchId: bigint }) {
           </button>
         )}
       </aside>
+      <Commentary matchId={matchId} moves={moves} users={users} />
     </div>
   );
 }
