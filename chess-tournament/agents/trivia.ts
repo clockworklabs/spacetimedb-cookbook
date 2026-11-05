@@ -9,27 +9,23 @@
 // be about a stale position, so we cancel the request and start again.
 
 import { Agent } from "@strands-agents/sdk";
-import { tables, type DbConnection } from "../src/module_bindings";
+import type { DbConnection } from "../src/module_bindings";
 import { replay, shortResult } from "../src/game";
 import { changeSignal } from "./shared/change-signal";
 import { ollamaModel } from "./shared/model";
 import { connect, target } from "./shared/spacetime";
+import {
+  log,
+  movesOf,
+  parseMatchId,
+  postComment,
+  subscribeToMatch,
+} from "./shared/match";
 
 // Everything that defines this task's agent: which model, and how it's briefed.
 const MODEL_ID = "qwen3.5:9b-q4_K_M";
 const SYSTEM_PROMPT =
   "You are a chess expert who has a great grasp of the history of the game and its trivia. If you're given a game, you either come up with an interesting fact about it, in one paragraph, or simply say 'Pass'.";
-
-const log = (message: string) =>
-  console.log(`${new Date().toISOString().slice(11, 19)} ${message}`);
-
-function parseMatchId(arg: string | undefined): bigint {
-  if (!arg || !/^\d+$/.test(arg)) {
-    console.error("Usage: pnpm trivia <match_id>");
-    process.exit(2);
-  }
-  return BigInt(arg);
-}
 
 type Game = {
   moveCount: number;
@@ -43,9 +39,7 @@ type Game = {
 function currentGame(conn: DbConnection, matchId: bigint): Game | null {
   const match = conn.db.match.id.find(matchId);
   if (!match) return null;
-  const moves = [...conn.db.move.iter()]
-    .filter((m) => m.matchId === matchId)
-    .sort((a, b) => a.moveIndex - b.moveIndex);
+  const moves = movesOf(conn, matchId);
   const chess = replay(moves);
 
   const result = shortResult(match);
@@ -98,22 +92,12 @@ async function publish(
     log("Agent passed; nothing to post.");
     return;
   }
-  try {
-    await conn.reducers.postTrivia({ matchId, moveId, text });
-    log(`Posted against move ${moveId}.`);
-  } catch (err) {
-    log(`Could not post comment: ${(err as Error).message}`);
-    if ((err as Error).message.includes("not an authorised agent")) {
-      log(
-        `Authorise this agent with:\n  spacetime sql ${process.env.VITE_SPACETIMEDB_DB_NAME ?? "chess-tournament"} ` +
-          `"INSERT INTO agent (identity) VALUES (0x${conn.identity!.toHexString()})"`,
-      );
-    }
-  }
+  const post = conn.reducers.postTrivia({ matchId, moveId, text });
+  if (await postComment(conn, post)) log(`Posted against move ${moveId}.`);
 }
 
 async function main() {
-  const matchId = parseMatchId(process.argv[2]);
+  const matchId = parseMatchId("trivia");
   const conn = await connect("trivia");
   log(
     `Connected to ${target} as ${conn.identity!.toHexString()}; watching match #${matchId}`,
@@ -125,16 +109,7 @@ async function main() {
   conn.db.match.onDelete(changed.notify);
   conn.db.move.onInsert(changed.notify);
 
-  await new Promise<void>((resolve, reject) => {
-    conn
-      .subscriptionBuilder()
-      .onApplied(() => resolve())
-      .onError((ctx) => reject(ctx.event ?? new Error("Subscription failed")))
-      .subscribe([
-        tables.match.where((r) => r.id.eq(matchId)),
-        tables.move.where((r) => r.matchId.eq(matchId)),
-      ]);
-  });
+  await subscribeToMatch(conn, matchId);
 
   let lastPrompt: string | null = null;
   let inFlight: AbortController | null = null;

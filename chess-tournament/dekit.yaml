@@ -6,3 +6,5 @@ tasks:
     cmd: [ollama, serve]
   trivia:
     cmd: [pnpm, trivia, "1"]
+  commentator:
+    cmd: [pnpm, commentator, "1"]

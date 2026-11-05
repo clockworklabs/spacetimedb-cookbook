@@ -26,6 +26,13 @@ export function replay(moves: readonly Move[]): Chess {
   return chess;
 }
 
+/** "1. f3" for white's moves, "2... Qh4#" for black's. */
+export function moveLabel(move: Move) {
+  const number = Math.floor(move.moveIndex / 2) + 1;
+  const dots = move.moveIndex % 2 === 0 ? "." : "...";
+  return `${number}${dots} ${move.algebraicNotation}`;
+}
+
 export function displayName(users: readonly User[], id: Identity | undefined) {
   if (!id) return "—";
   const user = users.find((u) => u.identity.isEqual(id));

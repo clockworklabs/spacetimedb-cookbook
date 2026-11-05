@@ -38,6 +38,7 @@ import CancelMatchReducer from "./cancel_match_reducer";
 import CreateMatchReducer from "./create_match_reducer";
 import JoinMatchReducer from "./join_match_reducer";
 import MakeMoveReducer from "./make_move_reducer";
+import PostCommentaryReducer from "./post_commentary_reducer";
 import PostTriviaReducer from "./post_trivia_reducer";
 import ResignReducer from "./resign_reducer";
 import SetNameReducer from "./set_name_reducer";
@@ -146,6 +147,7 @@ const reducersSchema = __reducers(
   __reducerSchema("create_match", CreateMatchReducer),
   __reducerSchema("join_match", JoinMatchReducer),
   __reducerSchema("make_move", MakeMoveReducer),
+  __reducerSchema("post_commentary", PostCommentaryReducer),
   __reducerSchema("post_trivia", PostTriviaReducer),
   __reducerSchema("resign", ResignReducer),
   __reducerSchema("set_name", SetNameReducer),

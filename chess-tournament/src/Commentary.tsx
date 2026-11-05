@@ -2,14 +2,7 @@ import type { ReactNode } from "react";
 import { useTable } from "spacetimedb/react";
 import { tables } from "./module_bindings";
 import type { Comment, Move, User } from "./module_bindings/types";
-import { displayName } from "./game";
-
-/** "1. f3" for white's moves, "2... Qh4#" for black's. */
-function moveLabel(move: Move) {
-  const number = Math.floor(move.moveIndex / 2) + 1;
-  const dots = move.moveIndex % 2 === 0 ? "." : "...";
-  return `${number}${dots} ${move.algebraicNotation}`;
-}
+import { displayName, moveLabel } from "./game";
 
 // Models write light markdown: paragraphs, **bold**, *italic*, `code`.
 // Render just that, as React elements, so no model output becomes HTML.
@@ -38,7 +31,9 @@ function Markdown({ text }: { text: string }) {
 function personaLabel(comment: Comment, users: readonly User[]) {
   switch (comment.persona.tag) {
     case "Trivia":
-      return "Trivia";
+      return "Researcher";
+    case "Commentator":
+      return "Commentator";
     case "Player":
       return displayName(users, comment.persona.value);
   }
@@ -50,6 +45,37 @@ type Props = {
   users: readonly User[];
 };
 
+type ColumnProps = {
+  title: string;
+  comments: Comment[];
+  moves: readonly Move[];
+  users: readonly User[];
+  /** Name who said each line; pointless where only one persona speaks. */
+  showPersona: boolean;
+};
+
+function Column({ title, comments, moves, users, showPersona }: ColumnProps) {
+  return (
+    <div className="commentary-column">
+      <h3>{title}</h3>
+      {comments.length === 0 && <p className="muted">Nothing yet.</p>}
+      {comments.map((c) => {
+        const move = moves.find((m) => m.id === c.moveId);
+        return (
+          <article key={String(c.id)} className={c.persona.tag.toLowerCase()}>
+            <header>
+              {showPersona && <strong>{personaLabel(c, users)} </strong>}
+              {move && <span className="muted">on {moveLabel(move)}</span>}
+            </header>
+            <Markdown text={c.text} />
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The story of the game on the left, the researcher's notes on the right. */
 export function Commentary({ matchId, moves, users }: Props) {
   const [comments] = useTable(
     tables.comment.where((r) => r.matchId.eq(matchId)),
@@ -59,22 +85,25 @@ export function Commentary({ matchId, moves, users }: Props) {
   const newestFirst = [...comments].sort((a, b) =>
     Number(b.postedAt.microsSinceUnixEpoch - a.postedAt.microsSinceUnixEpoch),
   );
+  const research = newestFirst.filter((c) => c.persona.tag === "Trivia");
+  const commentary = newestFirst.filter((c) => c.persona.tag !== "Trivia");
 
   return (
     <section className="commentary">
-      <h3>Commentary</h3>
-      {newestFirst.map((c) => {
-        const move = moves.find((m) => m.id === c.moveId);
-        return (
-          <article key={String(c.id)}>
-            <header>
-              <strong>{personaLabel(c, users)}</strong>
-              {move && <span className="muted"> on {moveLabel(move)}</span>}
-            </header>
-            <Markdown text={c.text} />
-          </article>
-        );
-      })}
+      <Column
+        title="Commentary"
+        comments={commentary}
+        moves={moves}
+        users={users}
+        showPersona
+      />
+      <Column
+        title="Research"
+        comments={research}
+        moves={moves}
+        users={users}
+        showPersona={false}
+      />
     </section>
   );
 }

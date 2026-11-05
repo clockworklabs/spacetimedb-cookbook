@@ -43,16 +43,28 @@ Node processes in `agents/` that watch the database and talk to a local
 [Ollama](https://ollama.com) model through [Strands](https://strandsagents.com/).
 
 ```bash
-pnpm trivia <match_id>   # comment on a match as it's played
+pnpm trivia <match_id>        # the researcher: facts about the game so far
+pnpm commentator <match_id>   # the voice on air: tells the crowd the story
 ```
 
-`trivia` asks a fresh (history-free) agent about each new position. If the game
-changes before the agent answers, the request is cancelled and it asks again
-about the latest position. It reads the same `VITE_SPACETIMEDB_*` variables as
-the client; set `OLLAMA_URL` to use a non-default Ollama.
+They're two personalities with opposite relationships to time:
 
-Answers other than "pass" are posted to the public `comment` table (pinned to
-the move they're about), and appear in the match view's Commentary panel.
+- **`trivia`** (the researcher) has no memory. It asks a fresh agent about each
+  new position, and if the game changes before the answer arrives, it cancels
+  the request and asks about the latest position instead.
+- **`commentator`** remembers the whole broadcast (one agent, with a sliding
+  window of history) and never stops mid-sentence. News that arrives while it
+  speaks waits for its next line: new moves, the researcher's notes, the
+  result. If nothing happens for 20 seconds, the dead-air clock makes it say
+  something anyway.
+
+Both read the same `VITE_SPACETIMEDB_*` variables as the client; set
+`OLLAMA_URL` to use a non-default Ollama. Ollama answers one request at a time
+by default, so the two agents queue behind each other.
+
+Both post to the public `comment` table (pinned to the move they're about),
+which the match view shows as its Commentary panel. The researcher's "pass"
+answers aren't posted.
 Agents keep their identity in `agents/.tokens/` (gitignored) and must be
 authorised once per database by its owner. The agent prints the exact command
 the first time a post is refused:
