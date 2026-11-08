@@ -1,5 +1,5 @@
 import { tables, type DbConnection } from "../../src/module_bindings";
-import { changeSignal } from "./change-signal";
+import { changeSignal, type ChangeSignal } from "./change-signal";
 import { connect, target } from "./spacetime";
 
 export const log = (message: string) =>
@@ -111,4 +111,41 @@ export async function postComment(
     }
     return false;
   }
+}
+
+/** A turn's way of ending the agent: log why, and stop. */
+export function stop(reason: string): "stop" {
+  log(reason);
+  return "stop";
+}
+
+/** Stop because the match isn't there to watch. */
+export const matchGone = (matchId: bigint) =>
+  stop(`Match #${matchId} does not exist (or was cancelled).`);
+
+/**
+ * An agent's main loop. Each turn reads the match fresh from the cache and
+ * decides what to do, until one returns `stop(...)`. The next turn starts as
+ * soon as this one settles, so a turn with nothing to do should wait for
+ * `nextChange` (or return it).
+ *
+ * `nextChange` is taken before the turn reads any state, so a change that
+ * lands while the turn works can't slip past: it's already settled.
+ */
+export async function takeTurns(
+  changed: ChangeSignal,
+  turn: (nextChange: Promise<void>) => Promise<"stop" | void>,
+) {
+  while ((await turn(changed.next())) !== "stop");
+}
+
+/** Run an agent's `main`, exiting when it finishes or fails. */
+export function runAgent(main: () => Promise<void>) {
+  main().then(
+    () => process.exit(0),
+    (err) => {
+      console.error(err);
+      process.exit(1);
+    },
+  );
 }

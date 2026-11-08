@@ -15,6 +15,7 @@
 // result), or the dead-air clock. Whichever comes first makes it speak, so if
 // nothing happens it still has to say *something*.
 
+import type { Agent } from "@strands-agents/sdk";
 import type { DbConnection } from "../src/module_bindings";
 import type { Comment, Match, Move, User } from "../src/module_bindings/types";
 import { describeResult, displayName, moveLabel } from "../src/game";
@@ -23,10 +24,14 @@ import { chessAgent } from "./shared/model";
 import {
   duration,
   log,
+  matchGone,
   movesOf,
   openMatch,
   postComment,
+  runAgent,
   sleep,
+  stop,
+  takeTurns,
 } from "./shared/match";
 
 const SYSTEM_PROMPT = `You are the live commentator on a chess match, talking to the crowd watching it. Your job is to tell the story of the game as it unfolds: the players, the tension, the turning points.
@@ -52,7 +57,7 @@ const LONG_THINK_MS = 15_000;
 /** What the commentator has already been told about. */
 type Told = {
   moveCount: number;
-  noteIds: Set<bigint>;
+  noteIds: ReadonlySet<bigint>;
   result: boolean;
 };
 
@@ -62,6 +67,42 @@ type Snapshot = {
   notes: Comment[];
   users: User[];
 };
+
+async function main() {
+  const { conn, matchId, changed } = await openMatch("commentator", [
+    "match",
+    "move",
+    "comment",
+  ]);
+
+  // One agent for the whole broadcast: its history is its memory.
+  const agent = chessAgent(SYSTEM_PROMPT);
+  let told = toldBeforeAir(snapshot(conn, matchId));
+  const deadAir = deadAirClock();
+
+  await takeTurns(changed, async (nextChange) => {
+    const s = snapshot(conn, matchId);
+    if (!s) return matchGone(matchId);
+
+    // Comments are pinned to a move, so there's nothing to talk about yet.
+    if (s.moves.length === 0) return nextChange;
+
+    if (!hasNews(s, told) && !deadAir.expired()) {
+      return deadAir.expiresOr(nextChange);
+    }
+
+    // Everything in this snapshot is what we're about to talk about. Anything
+    // that arrives while we speak waits for the next line.
+    const line = await speak(agent, briefing(s, told));
+    told = toldAll(s);
+    await postCommentary(conn, matchId, lastMove(s).id, line);
+    deadAir.reset();
+
+    if (s.match.result) return stop("Signed off. Done.");
+  });
+
+  conn.disconnect();
+}
 
 function snapshot(conn: DbConnection, matchId: bigint): Snapshot | null {
   const match = conn.db.match.id.find(matchId);
@@ -82,6 +123,32 @@ function snapshot(conn: DbConnection, matchId: bigint): Snapshot | null {
 
 function newNotes(s: Snapshot, told: Told) {
   return s.notes.filter((n) => !told.noteIds.has(n.id));
+}
+
+/**
+ * Researcher's notes from before we came on air are old news, except any
+ * about the position we're starting from.
+ */
+function toldBeforeAir(start: Snapshot | null): Told {
+  const latestMoveId = start?.moves.at(-1)?.id;
+  return {
+    moveCount: 0,
+    noteIds: new Set(
+      (start?.notes ?? [])
+        .filter((n) => n.moveId !== latestMoveId)
+        .map((n) => n.id),
+    ),
+    result: false,
+  };
+}
+
+/** Once briefed on a snapshot, the commentator has been told all of it. */
+function toldAll(s: Snapshot): Told {
+  return {
+    moveCount: s.moves.length,
+    noteIds: new Set(s.notes.map((n) => n.id)),
+    result: !!s.match.result,
+  };
 }
 
 function hasNews(s: Snapshot, told: Told) {
@@ -154,90 +221,50 @@ function briefing(s: Snapshot, told: Told): string {
   return lines.join("\n");
 }
 
-async function main() {
-  const { conn, matchId, changed } = await openMatch("commentator", [
-    "match",
-    "move",
-    "comment",
-  ]);
+const lastMove = (s: Snapshot) => s.moves.at(-1)!;
 
-  // One agent for the whole broadcast: its history is its memory.
-  const agent = chessAgent(SYSTEM_PROMPT);
-
-  // Researcher's notes from before we came on air are old news, except any
-  // about the position we're starting from.
-  const start = snapshot(conn, matchId);
-  const latestMoveId = start?.moves.at(-1)?.id;
-  const told: Told = {
-    moveCount: 0,
-    noteIds: new Set(
-      (start?.notes ?? [])
-        .filter((n) => n.moveId !== latestMoveId)
-        .map((n) => n.id),
-    ),
-    result: false,
-  };
-
-  // Before the first line this is 0, so the dead-air clock has long expired
-  // and we speak as soon as there is a move to speak about.
+/** How long the commentator has been quiet, against the dead-air limit. */
+function deadAirClock() {
+  // Before the first line this is 0, so the clock has long expired and we
+  // speak as soon as there is a move to speak about.
   let lastSpokeAt = 0;
+  const remaining = () => DEAD_AIR_MS - (Date.now() - lastSpokeAt);
 
-  while (true) {
-    // Take the next-change promise before reading state, so nothing that
-    // arrives while we work can slip past unnoticed.
-    const nextChange = changed.next();
-    const s = snapshot(conn, matchId);
-
-    if (!s) {
-      log(`Match #${matchId} does not exist (or was cancelled).`);
-      break;
-    }
-    if (s.moves.length === 0) {
-      // Comments are pinned to a move, so there's nothing to talk about yet.
-      await nextChange;
-      continue;
-    }
-
-    const quietFor = Date.now() - lastSpokeAt;
-    if (!hasNews(s, told) && quietFor < DEAD_AIR_MS) {
-      const clock = await unlessChanged(
-        sleep(DEAD_AIR_MS - quietFor).then(() => true),
-        nextChange,
+  return {
+    expired: () => remaining() <= 0,
+    reset: () => {
+      lastSpokeAt = Date.now();
+    },
+    /** Wait for the clock to run out, unless `change` comes first. */
+    async expiresOr(change: Promise<void>) {
+      const rang = await unlessChanged(
+        sleep(remaining()).then(() => true),
+        change,
       );
-      if (clock) log("Dead air! Saying something anyway…");
-      continue;
-    }
-
-    // Everything in this snapshot is what we're about to talk about. Anything
-    // that arrives while we speak waits for the next line.
-    const prompt = briefing(s, told);
-    told.moveCount = s.moves.length;
-    for (const note of s.notes) told.noteIds.add(note.id);
-    told.result = !!s.match.result;
-
-    log(`Producer:\n${prompt}`);
-    const started = Date.now();
-    const line = String(await agent.invoke(prompt)).trim();
-    log(`On air after ${duration(Date.now() - started)}:\n\n${line}\n`);
-
-    const moveId = s.moves.at(-1)!.id;
-    await postComment(
-      conn,
-      conn.reducers.postCommentary({ matchId, moveId, text: line }),
-    );
-    lastSpokeAt = Date.now();
-
-    if (s.match.result) {
-      log("Signed off. Done.");
-      break;
-    }
-  }
-
-  conn.disconnect();
-  process.exit(0);
+      if (rang) log("Dead air! Saying something anyway…");
+    },
+  };
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+/** Brief the commentator, and return what it says on air. */
+async function speak(agent: Agent, prompt: string): Promise<string> {
+  log(`Producer:\n${prompt}`);
+  const started = Date.now();
+  const line = String(await agent.invoke(prompt)).trim();
+  log(`On air after ${duration(Date.now() - started)}:\n\n${line}\n`);
+  return line;
+}
+
+async function postCommentary(
+  conn: DbConnection,
+  matchId: bigint,
+  moveId: bigint,
+  text: string,
+) {
+  await postComment(
+    conn,
+    conn.reducers.postCommentary({ matchId, moveId, text }),
+  );
+}
+
+runAgent(main);
