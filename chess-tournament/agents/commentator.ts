@@ -15,22 +15,20 @@
 // result), or the dead-air clock. Whichever comes first makes it speak, so if
 // nothing happens it still has to say *something*.
 
-import { Agent, SlidingWindowConversationManager } from "@strands-agents/sdk";
 import type { DbConnection } from "../src/module_bindings";
 import type { Comment, Match, Move, User } from "../src/module_bindings/types";
 import { describeResult, displayName, moveLabel } from "../src/game";
-import { changeSignal } from "./shared/change-signal";
-import { ollamaModel } from "./shared/model";
-import { connect, target } from "./shared/spacetime";
+import { unlessChanged } from "./shared/change-signal";
+import { chessAgent } from "./shared/model";
 import {
+  duration,
   log,
   movesOf,
-  parseMatchId,
+  openMatch,
   postComment,
-  subscribeToMatch,
+  sleep,
 } from "./shared/match";
 
-const MODEL_ID = "qwen3.5:9b-q4_K_M";
 const SYSTEM_PROMPT = `You are the live commentator on a chess match, talking to the crowd watching it. Your job is to tell the story of the game as it unfolds: the players, the tension, the turning points.
 
 Each message you receive is a note from your producer: what has happened since you last spoke, any notes from your researcher, and how long the player to move has been thinking.
@@ -106,18 +104,12 @@ function moveSequence(moves: Move[]) {
 const millis = (t: { microsSinceUnixEpoch: bigint }) =>
   Number(t.microsSinceUnixEpoch / 1000n);
 
-function duration(ms: number) {
-  const seconds = Math.round(ms / 1000);
-  return seconds < 60
-    ? `${seconds}s`
-    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
 /** The producer's note: everything new since the commentator last spoke. */
-function briefing(s: Snapshot, told: Told, firstLine: boolean): string {
+function briefing(s: Snapshot, told: Told): string {
   const { match, moves, users } = s;
   const white = displayName(users, match.white);
   const black = displayName(users, match.black);
+  const firstLine = told.moveCount === 0;
   const lines: string[] = [];
 
   if (firstLine) {
@@ -149,7 +141,7 @@ function briefing(s: Snapshot, told: Told, firstLine: boolean): string {
     const player = whiteToMove
       ? `${white}, playing White,`
       : `${black}, playing Black,`;
-    const thinking = Date.now() - millis(moves[moves.length - 1].playedAt);
+    const thinking = Date.now() - millis(moves.at(-1)!.playedAt);
     // A few seconds' thought isn't news, and the model reads small numbers
     // as time left on the clock.
     lines.push(
@@ -162,42 +154,20 @@ function briefing(s: Snapshot, told: Told, firstLine: boolean): string {
   return lines.join("\n");
 }
 
-function sleep(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms).unref());
-}
-
 async function main() {
-  const matchId = parseMatchId("commentator");
-  const conn = await connect("commentator");
-  log(
-    `Connected to ${target} as ${conn.identity!.toHexString()}; commentating on match #${matchId}`,
-  );
+  const { conn, matchId, changed } = await openMatch("commentator", [
+    "match",
+    "move",
+    "comment",
+  ]);
 
-  const changed = changeSignal();
-  conn.db.match.onInsert(changed.notify);
-  conn.db.match.onUpdate(changed.notify);
-  conn.db.match.onDelete(changed.notify);
-  conn.db.move.onInsert(changed.notify);
-  conn.db.comment.onInsert(changed.notify);
-
-  await subscribeToMatch(conn, matchId);
-
-  // One agent for the whole broadcast: this is its memory, trimmed to the
-  // most recent exchanges. (Not `pinFirst`, to keep the opening exchange: in
-  // SDK 1.23 that stops the window trimming anything at all.)
-  const agent = new Agent({
-    model: ollamaModel({ modelId: MODEL_ID }),
-    systemPrompt: SYSTEM_PROMPT,
-    conversationManager: new SlidingWindowConversationManager({
-      windowSize: 40,
-    }),
-    printer: false,
-  });
+  // One agent for the whole broadcast: its history is its memory.
+  const agent = chessAgent(SYSTEM_PROMPT);
 
   // Researcher's notes from before we came on air are old news, except any
   // about the position we're starting from.
   const start = snapshot(conn, matchId);
-  const latestMoveId = start?.moves[start.moves.length - 1]?.id;
+  const latestMoveId = start?.moves.at(-1)?.id;
   const told: Told = {
     moveCount: 0,
     noteIds: new Set(
@@ -208,19 +178,9 @@ async function main() {
     result: false,
   };
 
-  // Posting is fire-and-forget: the commentator moves on to its next line
-  // without waiting for the crowd to hear the last one. We only wait for
-  // stragglers on the way out.
-  const posting = new Set<Promise<unknown>>();
-  const shutdown = async (code: number) => {
-    await Promise.allSettled(posting);
-    conn.disconnect();
-    process.exit(code);
-  };
-  process.on("SIGINT", () => void shutdown(130));
-
+  // Before the first line this is 0, so the dead-air clock has long expired
+  // and we speak as soon as there is a move to speak about.
   let lastSpokeAt = 0;
-  let onAir = false;
 
   while (true) {
     // Take the next-change promise before reading state, so nothing that
@@ -239,18 +199,18 @@ async function main() {
     }
 
     const quietFor = Date.now() - lastSpokeAt;
-    if (onAir && !hasNews(s, told) && quietFor < DEAD_AIR_MS) {
-      const woken = await Promise.race([
-        nextChange.then(() => "news" as const),
-        sleep(DEAD_AIR_MS - quietFor).then(() => "clock" as const),
-      ]);
-      if (woken === "clock") log("Dead air! Saying something anyway…");
+    if (!hasNews(s, told) && quietFor < DEAD_AIR_MS) {
+      const clock = await unlessChanged(
+        sleep(DEAD_AIR_MS - quietFor).then(() => true),
+        nextChange,
+      );
+      if (clock) log("Dead air! Saying something anyway…");
       continue;
     }
 
     // Everything in this snapshot is what we're about to talk about. Anything
     // that arrives while we speak waits for the next line.
-    const prompt = briefing(s, told, !onAir);
+    const prompt = briefing(s, told);
     told.moveCount = s.moves.length;
     for (const note of s.notes) told.noteIds.add(note.id);
     told.result = !!s.match.result;
@@ -260,16 +220,12 @@ async function main() {
     const line = String(await agent.invoke(prompt)).trim();
     log(`On air after ${duration(Date.now() - started)}:\n\n${line}\n`);
 
-    const moveId = s.moves[s.moves.length - 1].id;
-    const post = postComment(
+    const moveId = s.moves.at(-1)!.id;
+    await postComment(
       conn,
       conn.reducers.postCommentary({ matchId, moveId, text: line }),
     );
-    posting.add(post);
-    void post.finally(() => posting.delete(post));
-
     lastSpokeAt = Date.now();
-    onAir = true;
 
     if (s.match.result) {
       log("Signed off. Done.");
@@ -277,7 +233,8 @@ async function main() {
     }
   }
 
-  await shutdown(0);
+  conn.disconnect();
+  process.exit(0);
 }
 
 main().catch((err) => {

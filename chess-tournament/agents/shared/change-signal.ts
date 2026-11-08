@@ -23,3 +23,16 @@ export function changeSignal() {
     },
   };
 }
+
+export type ChangeSignal = ReturnType<typeof changeSignal>;
+
+/**
+ * Resolves to `work`'s result, or to null if `change` settles first. Note that
+ * losing the race doesn't stop `work`; cancel it yourself if that matters.
+ */
+export function unlessChanged<T>(
+  work: Promise<T>,
+  change: Promise<void>,
+): Promise<T | null> {
+  return Promise.race([work, change.then(() => null)]);
+}

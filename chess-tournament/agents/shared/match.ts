@@ -1,9 +1,23 @@
 import { tables, type DbConnection } from "../../src/module_bindings";
+import { changeSignal } from "./change-signal";
+import { connect, target } from "./spacetime";
 
 export const log = (message: string) =>
   console.log(`${new Date().toISOString().slice(11, 19)} ${message}`);
 
-export function parseMatchId(script: string): bigint {
+/** "12s" or "3m 7s". */
+export function duration(ms: number) {
+  const seconds = Math.round(ms / 1000);
+  return seconds < 60
+    ? `${seconds}s`
+    : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+export function sleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms).unref());
+}
+
+function parseMatchId(script: string): bigint {
   const arg = process.argv[2];
   if (!arg || !/^\d+$/.test(arg)) {
     console.error(`Usage: pnpm ${script} <match_id>`);
@@ -16,10 +30,7 @@ export function parseMatchId(script: string): bigint {
  * Load one match into the client cache: the match row, its moves and
  * comments, and the users (for names). Resolves once the data is there.
  */
-export function subscribeToMatch(
-  conn: DbConnection,
-  matchId: bigint,
-): Promise<void> {
+function subscribeToMatch(conn: DbConnection, matchId: bigint): Promise<void> {
   return new Promise((resolve, reject) => {
     conn
       .subscriptionBuilder()
@@ -32,6 +43,41 @@ export function subscribeToMatch(
         tables.user,
       ]);
   });
+}
+
+type WatchedTable = "match" | "move" | "comment";
+
+/**
+ * Everything an agent needs before its loop: the match id from the command
+ * line, a connection under the agent's own identity, the match loaded into the
+ * cache, and a change signal wired to the tables it cares about. Ctrl-C
+ * disconnects and exits.
+ *
+ * Choose `watch` carefully: a wake-up is a cue to re-read the match, and an
+ * agent that cancels work when woken shouldn't be woken by tables it ignores.
+ */
+export async function openMatch(agentName: string, watch: WatchedTable[]) {
+  const matchId = parseMatchId(agentName);
+  const conn = await connect(agentName);
+  log(
+    `Connected to ${target} as ${conn.identity!.toHexString()}; match #${matchId}`,
+  );
+
+  const changed = changeSignal();
+  for (const table of watch) {
+    conn.db[table].onInsert(changed.notify);
+    conn.db[table].onUpdate(changed.notify);
+    conn.db[table].onDelete(changed.notify);
+  }
+
+  await subscribeToMatch(conn, matchId);
+
+  process.on("SIGINT", () => {
+    conn.disconnect();
+    process.exit(130);
+  });
+
+  return { conn, matchId, changed };
 }
 
 /** The match's moves, in the order they were played. */

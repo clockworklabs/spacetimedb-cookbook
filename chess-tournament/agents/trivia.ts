@@ -8,22 +8,12 @@
 // first wins. If the game moves on before the agent answers, the answer would
 // be about a stale position, so we cancel the request and start again.
 
-import { Agent } from "@strands-agents/sdk";
 import type { DbConnection } from "../src/module_bindings";
 import { replay, shortResult } from "../src/game";
-import { changeSignal } from "./shared/change-signal";
-import { ollamaModel } from "./shared/model";
-import { connect, target } from "./shared/spacetime";
-import {
-  log,
-  movesOf,
-  parseMatchId,
-  postComment,
-  subscribeToMatch,
-} from "./shared/match";
+import { unlessChanged } from "./shared/change-signal";
+import { chessAgent } from "./shared/model";
+import { duration, log, movesOf, openMatch, postComment } from "./shared/match";
 
-// Everything that defines this task's agent: which model, and how it's briefed.
-const MODEL_ID = "qwen3.5:9b-q4_K_M";
 const SYSTEM_PROMPT =
   "You are a chess expert who has a great grasp of the history of the game and its trivia. If you're given a game, you either come up with an interesting fact about it, in one paragraph, or simply say 'Pass'.";
 
@@ -55,7 +45,7 @@ function currentGame(conn: DbConnection, matchId: bigint): Game | null {
 
   return {
     moveCount: moves.length,
-    lastMoveId: moves.length > 0 ? moves[moves.length - 1].id : null,
+    lastMoveId: moves.at(-1)?.id ?? null,
     // Just the movetext. chess.js always emits the standard PGN headers filled
     // with "?" placeholders, which the model reads as missing information, and
     // the in-progress result marker "*", which it reads as a move annotation.
@@ -70,12 +60,9 @@ function currentGame(conn: DbConnection, matchId: bigint): Game | null {
  * the next one with its invocation lock.
  */
 async function askForTrivia(prompt: string, cancelSignal: AbortSignal) {
-  const agent = new Agent({
-    model: ollamaModel({ modelId: MODEL_ID }),
-    systemPrompt: SYSTEM_PROMPT,
-    printer: false,
+  const result = await chessAgent(SYSTEM_PROMPT).invoke(prompt, {
+    cancelSignal,
   });
-  const result = await agent.invoke(prompt, { cancelSignal });
   return { stopReason: result.stopReason, text: String(result).trim() };
 }
 
@@ -97,27 +84,14 @@ async function publish(
 }
 
 async function main() {
-  const matchId = parseMatchId("trivia");
-  const conn = await connect("trivia");
-  log(
-    `Connected to ${target} as ${conn.identity!.toHexString()}; watching match #${matchId}`,
-  );
-
-  const changed = changeSignal();
-  conn.db.match.onInsert(changed.notify);
-  conn.db.match.onUpdate(changed.notify);
-  conn.db.match.onDelete(changed.notify);
-  conn.db.move.onInsert(changed.notify);
-
-  await subscribeToMatch(conn, matchId);
+  // Not "comment": the commentator's posts would wake us and cancel the
+  // question in flight.
+  const { conn, matchId, changed } = await openMatch("trivia", [
+    "match",
+    "move",
+  ]);
 
   let lastPrompt: string | null = null;
-  let inFlight: AbortController | null = null;
-  process.on("SIGINT", () => {
-    inFlight?.abort();
-    conn.disconnect();
-    process.exit(130);
-  });
 
   while (true) {
     // Take the next-change promise before reading state, so nothing that
@@ -134,37 +108,28 @@ async function main() {
       log(`Asking about the game after ${game.moveCount} moves…`);
       const started = Date.now();
       const abort = new AbortController();
-      inFlight = abort;
+      const answer = askForTrivia(game.prompt, abort.signal);
+      const winner = await unlessChanged(answer, nextChange);
+      const elapsed = duration(Date.now() - started);
 
-      const answer = askForTrivia(game.prompt, abort.signal).then((a) => ({
-        kind: "answer" as const,
-        ...a,
-      }));
-      const winner = await Promise.race([
-        answer,
-        nextChange.then(() => ({ kind: "changed" as const })),
-      ]);
-      const seconds = ((Date.now() - started) / 1000).toFixed(1);
-
-      if (winner.kind === "answer") {
-        lastPrompt = game.prompt;
-        log(
-          `Answer after ${seconds}s (${winner.stopReason}):\n\n${winner.text}\n`,
-        );
-        await publish(conn, matchId, game.lastMoveId!, winner.text);
-      } else {
-        // Promise.race doesn't stop the loser, so cancel it ourselves and
-        // wait for it to wind down before moving on.
+      if (!winner) {
+        // Losing the race doesn't stop the request, so cancel it ourselves
+        // and wait for it to wind down before moving on.
         abort.abort();
         await answer.catch(() => undefined);
-        log(`Game changed after ${seconds}s; dropping that question.`);
-        inFlight = null;
+        log(`Game changed after ${elapsed}; dropping that question.`);
         continue;
       }
-      inFlight = null;
+
+      lastPrompt = game.prompt;
+      log(
+        `Answer after ${elapsed} (${winner.stopReason}):\n\n${winner.text}\n`,
+      );
+      await publish(conn, matchId, game.lastMoveId!, winner.text);
     }
 
-    if (game.finished && (game.moveCount === 0 || game.prompt === lastPrompt)) {
+    // Reached only when there was nothing to ask, or the answer is posted.
+    if (game.finished) {
       log("Game over and commented on. Done.");
       break;
     }
