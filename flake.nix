@@ -2,20 +2,28 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/26.05";
     flake-utils.url = "github:numtide/flake-utils";
+    spacetimedb.url = "github:krisajenkins/spacetimedb-nix";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, rust-overlay }:
-    flake-utils.lib.eachDefaultSystem (system:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      flake-utils,
+      spacetimedb,
+      rust-overlay,
+    }:
+    flake-utils.lib.eachDefaultSystem (
+      system:
       let
         pkgs = import nixpkgs {
           inherit system;
           config.allowUnfree = true;
           overlays = [
-            (import ./overlays/spacetimedb.nix)
             (import ./overlays/pnpm.nix)
             (import rust-overlay)
           ];
@@ -25,11 +33,12 @@
       {
         packages = { };
 
-        devShells.default = with pkgs;
+        devShells.default =
+          with pkgs;
           mkShell {
             buildInputs = [
               # Spacetime
-              spacetimedb
+              spacetimedb.packages.${system}.default
 
               # TypeScript
               nodejs_26
@@ -50,5 +59,6 @@
               iconv
             ];
           };
-      });
+      }
+    );
 }
