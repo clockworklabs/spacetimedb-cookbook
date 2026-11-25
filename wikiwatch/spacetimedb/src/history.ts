@@ -55,5 +55,5 @@ function deleteOrphanedPreviews(tx: TxCtx, page_ids: Iterable<bigint>): number {
 }
 
 function hasEdits(tx: TxCtx, page_id: bigint): boolean {
-  return [...tx.db.edit.page_id.filter(page_id)].length > 0;
+  return !tx.db.edit.page_id.filter(page_id).next().done;
 }
