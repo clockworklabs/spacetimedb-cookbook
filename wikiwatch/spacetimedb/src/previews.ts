@@ -5,15 +5,17 @@
 // previews that go with the live set by joining them to the live edits, so
 // nothing here tracks which previews are live either.
 
-import { SenderError, t } from "spacetimedb/server";
+import type { Timestamp } from "spacetimedb";
+import { Range, SenderError, t } from "spacetimedb/server";
 import spacetimedb, {
   schedule_fetch_article_previews,
+  type Edit,
   type PreviewPage,
   type ProcCtx,
   type TxCtx,
 } from "./schema";
 import { errorMessage, sendFetchEvent } from "./status";
-import { HOUR, compare, minus } from "./time";
+import { HOUR, MINUTE, compare, minus } from "./time";
 import {
   PREVIEW_BATCH_SIZE,
   queryPreviews,
@@ -108,13 +110,33 @@ function fetchPreviews(ctx: ProcCtx, pages: PreviewPage[]) {
   console.info(`Stored ${stored} of ${pageIds.length} article previews`);
 }
 
+// How far back pagesNeedingPreviews looks before it falls back to the whole
+// live set. Each run usually fills its batch from the last minute of edits, so
+// it needn't read every live edit four times a minute to find them.
+const PREVIEW_SEARCH_WINDOWS = [MINUTE, 5n * MINUTE];
+
 // Up to a batch of the pages with live edits that need a preview. Most
 // recently edited first, so the articles clients are showing right now come
-// first.
+// first. It searches the newest edits first and widens the search only when
+// they don't fill a batch. Each search is newest-first, so the batch it fills
+// is the one a search of the whole live set would have found.
 function pagesNeedingPreviews(tx: TxCtx): PreviewPage[] {
-  const newestFirst = [...tx.db.edit.live.filter(true)].sort((a, b) =>
-    compare(b.edited_at, a.edited_at),
-  );
+  let pages: PreviewPage[] = [];
+  for (const window of PREVIEW_SEARCH_WINDOWS) {
+    const since = new Range<Timestamp>(
+      { tag: "included", value: minus(tx.timestamp, window) },
+      { tag: "unbounded" },
+    );
+    pages = pickPages(tx, [...tx.db.edit.edited_at.filter(since)]);
+    if (pages.length === PREVIEW_BATCH_SIZE) return pages;
+  }
+  return pickPages(tx, [...tx.db.edit.live.filter(true)]);
+}
+
+function pickPages(tx: TxCtx, edits: Edit[]): PreviewPage[] {
+  const newestFirst = edits
+    .filter((edit) => edit.live)
+    .sort((a, b) => compare(b.edited_at, a.edited_at));
   const pages = new Map<bigint, PreviewPage>();
   for (const { page_id, title } of newestFirst) {
     if (pages.size === PREVIEW_BATCH_SIZE) break;
