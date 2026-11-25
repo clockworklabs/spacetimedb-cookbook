@@ -1,6 +1,7 @@
 {
   "module-path": "./spacetimedb",
   "server": "maincloud",
+  "database": "wikiwatch",
   "generate": [
     {
       "language": "typescript",
