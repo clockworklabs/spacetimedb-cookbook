@@ -29,6 +29,7 @@
           ];
         };
 
+        rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
       in
       {
         packages = { };
@@ -50,11 +51,7 @@
               esbuild
 
               # Rust
-              cargo-generate
-              cargo-watch
-              # cargo, rustc, clippy, rustfmt and rust-analyzer, pinned in
-              # rust-toolchain.toml.
-              (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
+              rustToolchain
               lldb
               iconv
             ];

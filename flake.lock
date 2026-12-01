@@ -65,11 +65,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795604585,
-        "narHash": "sha256-rsB/BPQf+Q9p7O7WhqtmG64b3F175ly7swafxWS1etM=",
+        "lastModified": 1796037704,
+        "narHash": "sha256-RPXxaeH+QYru3gHcECgrhECLiFpFBjnzrg+/bXbpNQQ=",
         "owner": "oxalica",
         "repo": "rust-overlay",
-        "rev": "67021b279bfffe654a0201ede805748a255ae5a7",
+        "rev": "b444040d9bdb292abbd223922d24d57f7ee8b7cd",
         "type": "github"
       },
       "original": {
@@ -83,11 +83,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1795188571,
-        "narHash": "sha256-KgjF3Tz6/BX6q5llzsN/p1Ik60Zt8eGyEcsZkw/DiXM=",
+        "lastModified": 1795616389,
+        "narHash": "sha256-YZf5mzf6oTuG1zJVe9y9ZA+8l3eAhUqmmoKiQKKDCRc=",
         "owner": "krisajenkins",
         "repo": "spacetimedb-nix",
-        "rev": "4ec950f57460466718bb8d75f643e3e562efcc9a",
+        "rev": "0fd5457042504a13dd378eb1dbf18dd14798c83d",
         "type": "github"
       },
       "original": {
