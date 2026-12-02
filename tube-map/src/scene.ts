@@ -318,11 +318,11 @@ export function createScene(
 
     poles = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(PILLAR_RADIUS, PILLAR_RADIUS, 1, 12, 1, true),
-      // Smoked glass, so that it doesn't hide what is behind it.
+      // Faint glass: a hint that the levels are one station, and no more.
       new THREE.MeshBasicMaterial({
         color: INK,
         transparent: true,
-        opacity: 0.4,
+        opacity: 0.15,
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
