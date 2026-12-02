@@ -87,6 +87,13 @@ export type Hover = { title: string; lines: string[] };
 // width leaves 0.025).
 const PILLAR_RADIUS = 0.02;
 
+// The default view takes in this line with a little room to spare, from the
+// south and well above. The whole network is too big to watch trains move
+// on, and this line rings the middle of it.
+const HOME_LINE_ID = "circle";
+const HOME_MARGIN = 1.15;
+const HOME_DIRECTION = new THREE.Vector3(0, 0.7, 0.5).normalize();
+
 const STATION_VIEW_DISTANCE = 4.5;
 
 // What there is to say about the train being followed, or the station being
@@ -365,7 +372,10 @@ export function createScene(
     drawPoles();
 
     if (!framed && spots.size > 0) {
-      frameMap([...spots.values()]);
+      const inFrame = [...platforms]
+        .filter(([key]) => key.startsWith(`${HOME_LINE_ID}/`))
+        .map(([, point]) => point);
+      frameMap(inFrame.length > 0 ? inFrame : [...spots.values()]);
       framed = true;
     }
 
@@ -408,7 +418,7 @@ export function createScene(
     drawPoles();
   }
 
-  // Points the camera at the whole map, from the south and well above. Only
+  // Points the camera at the default view. Only
   // once: after that the view is the viewer's to move, though a click on the
   // background brings it back here.
   let framed = false;
@@ -416,15 +426,33 @@ export function createScene(
   function frameMap(spots: Spot[]) {
     const xs = spots.map((spot) => spot.x);
     const zs = spots.map((spot) => spot.z);
-    const middle = {
-      x: (Math.min(...xs) + Math.max(...xs)) / 2,
-      z: (Math.min(...zs) + Math.max(...zs)) / 2,
+    const level = -lineDepth(HOME_LINE_ID);
+    home.target.set(
+      (Math.min(...xs) + Math.max(...xs)) / 2,
+      level,
+      (Math.min(...zs) + Math.max(...zs)) / 2,
+    );
+
+    // Back off until every spot is on screen with the margin to spare. The
+    // view is at a slant, so the near spots spread wider than the far ones
+    // and there is no neat sum for it: try it and see.
+    const seen = new THREE.Vector3();
+    const fits = (distance: number) => {
+      camera.position
+        .copy(home.target)
+        .addScaledVector(HOME_DIRECTION, distance);
+      camera.lookAt(home.target);
+      camera.updateMatrixWorld();
+      return spots.every((spot) => {
+        seen.set(spot.x, level, spot.z).project(camera);
+        return Math.max(Math.abs(seen.x), Math.abs(seen.y)) * HOME_MARGIN <= 1;
+      });
     };
-    const width = Math.max(...xs) - Math.min(...xs);
-    home.target.set(middle.x, -1, middle.z);
-    home.position.set(middle.x, width * 0.7, middle.z + width * 0.5);
+    let distance = 1;
+    while (!fits(distance) && distance < controls.maxDistance) distance *= 1.03;
+
+    home.position.copy(camera.position);
     controls.target.copy(home.target);
-    camera.position.copy(home.position);
   }
 
   // Takes in a train's latest row.
