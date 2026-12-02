@@ -20,10 +20,15 @@ const train: fc.Arbitrary<Train> = fc
   .record({
     lineId: fc.constantFrom("victoria", "district"),
     vehicleId: fc.constantFrom("001", "002", "003", "004"),
-    nextStationId: fc.constantFrom("A", "B"),
-    expectedArrival: fc
-      .integer({ min: 0, max: 2 })
-      .map((micros) => new Timestamp(BigInt(micros))),
+    upcomingStops: fc.array(
+      fc.record({
+        stationId: fc.constantFrom("A", "B"),
+        expectedArrival: fc
+          .integer({ min: 0, max: 2 })
+          .map((micros) => new Timestamp(BigInt(micros))),
+      }),
+      { maxLength: 3 },
+    ),
     platformName: fc.constantFrom("Platform 1", "Platform 2"),
     currentLocation: fc.constantFrom("", "At A"),
     towards: fc.constantFrom("Brixton", "Upminster"),

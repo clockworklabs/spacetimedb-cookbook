@@ -31,9 +31,16 @@ export const trackSegment = table(
   },
 );
 
+// One station on a train's way, and when it should get there.
+export const Stop = t.object("Stop", {
+  stationId: t.string(),
+  expectedArrival: t.timestamp(),
+});
+
 // A train in service, as TfL last reported it. TfL publishes no positions,
 // only predictions of when each train reaches each station ahead of it, so
-// this holds the nearest of those: where the train will be next, and when.
+// that is what this holds. A reader works out where the train is from where
+// it's due and when.
 export const train = table(
   { name: "train", public: true },
   {
@@ -41,10 +48,12 @@ export const train = table(
     id: t.string().primaryKey(),
     lineId: t.string(),
     vehicleId: t.string(),
-    nextStationId: t.string(),
-    expectedArrival: t.timestamp(),
-    // "Northbound - Platform 3". TfL's direction field is often missing; this
-    // isn't.
+    // The stations ahead, soonest first. TfL revises these every 30 seconds
+    // or so, which is far longer than a train stands at a platform, so a
+    // reader needs more than the first to follow the train between updates.
+    upcomingStops: t.array(Stop),
+    // Where it will stand at the first of those: "Northbound - Platform 3".
+    // TfL's direction field is often missing; this isn't.
     platformName: t.string(),
     // Free text from the signalling system, such as "At Green Park Platform
     // 3", "Between Euston and Camden Town", or nothing at all.
@@ -68,6 +77,7 @@ export default spacetimedb;
 export type Station = Infer<typeof station.rowType>;
 export type TrackSegment = Infer<typeof trackSegment.rowType>;
 export type Train = Infer<typeof train.rowType>;
+export type Stop = Infer<typeof Stop>;
 
 type Schema = InferSchema<typeof spacetimedb>;
 export type TxCtx = ReducerCtx<Schema>;

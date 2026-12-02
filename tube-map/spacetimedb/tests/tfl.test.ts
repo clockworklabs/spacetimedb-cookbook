@@ -50,11 +50,22 @@ describe("trainsFromPredictions", () => {
       "victoria/215",
       "victoria/216",
     ]);
-    expect(trains.find((train) => train.id === "district/060")).toMatchObject({
-      nextStationId: "940GZZLUWSM",
+    const district060 = trains.find((train) => train.id === "district/060")!;
+    expect(district060).toMatchObject({
       platformName: "Eastbound - Platform 2",
       towards: "Tower Hill",
     });
+    // Westminster first, then on along the river to Tower Hill.
+    expect(district060.upcomingStops.map((stop) => stop.stationId)).toEqual([
+      "940GZZLUWSM",
+      "940GZZLUEMB",
+      "940GZZLUTMP",
+      "940GZZLUBKF",
+      "940GZZLUMSH",
+      "940GZZLUCST",
+      "940GZZLUMMT",
+      "940GZZLUTWH",
+    ]);
   });
 
   it("doesn't depend on the order of the predictions", () => {
@@ -76,7 +87,7 @@ describe("trainsFromPredictions", () => {
     );
   });
 
-  it("reports each train once, heading for its earliest prediction", () => {
+  it("reports each train once, with its stops soonest first", () => {
     fc.assert(
       fc.property(snapshot, (predictions) => {
         const trains = trainsFromPredictions(predictions);
@@ -85,15 +96,22 @@ describe("trainsFromPredictions", () => {
           trains.length,
         );
         for (const train of trains) {
-          const arrivalTimes = predictions
-            .filter(
-              (p) =>
-                p.lineId === train.lineId && p.vehicleId === train.vehicleId,
-            )
-            .map((p) => Date.parse(p.expectedArrival));
-          expect(
-            Number(train.expectedArrival.microsSinceUnixEpoch / 1000n),
-          ).toBe(Math.min(...arrivalTimes));
+          const mine = predictions.filter(
+            (p) => p.lineId === train.lineId && p.vehicleId === train.vehicleId,
+          );
+          const times = train.upcomingStops.map((stop) =>
+            Number(stop.expectedArrival.microsSinceUnixEpoch / 1000n),
+          );
+          const stationIds = train.upcomingStops.map((stop) => stop.stationId);
+
+          expect(times).toEqual([...times].sort((a, b) => a - b));
+          expect(times[0]).toBe(
+            Math.min(...mine.map((p) => Date.parse(p.expectedArrival))),
+          );
+          // Every station it's predicted at, once each.
+          expect([...stationIds].sort()).toEqual(
+            [...new Set(mine.map((p) => p.naptanId))].sort(),
+          );
         }
       }),
     );

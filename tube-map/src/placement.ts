@@ -69,14 +69,71 @@ export function progress(secondsToArrival: number, distanceKm: number): number {
   return Math.min(1, Math.max(0, fraction));
 }
 
+export type TimedStop = { stationId: string; arrivalMs: number };
+
+// A stretch of track, and how far along it a train is, from 0 to 1. With no
+// station to come from, the train is simply at `toId`.
+export type Whereabouts = {
+  fromId: string | undefined;
+  toId: string;
+  fraction: number;
+};
+
+// The longest a train is taken to stand at a platform before setting off.
+const LONGEST_DWELL_MS = 25_000;
+
+// Where a train is at `now`, given the stations ahead of it, soonest first.
+//
+// The first stretch is a guess: we know when it ends but not when it began,
+// so `firstRunKm`, the distance from `previousId`, stands in. Later stretches
+// are better, since TfL gives the arrival time at both ends. Those matter
+// because the stops only refresh every 30 seconds or so, and a train that
+// waited at each station for news would lurch forward when it came.
+export function whereabouts(
+  stops: readonly TimedStop[],
+  now: number,
+  previousId: string | undefined,
+  firstRunKm: number,
+): Whereabouts | undefined {
+  if (stops.length === 0) return undefined;
+
+  const next = stops.findIndex((stop) => stop.arrivalMs > now);
+  if (next === -1) {
+    // Everything we were told has happened. Wait at the last stop.
+    return {
+      fromId: undefined,
+      toId: stops[stops.length - 1].stationId,
+      fraction: 1,
+    };
+  }
+
+  const to = stops[next];
+  if (next === 0) {
+    return {
+      fromId: previousId,
+      toId: to.stationId,
+      fraction: previousId
+        ? progress((to.arrivalMs - now) / 1000, firstRunKm)
+        : 1,
+    };
+  }
+
+  // Arrive at `from`, stand a while, then run to `to`.
+  const from = stops[next - 1];
+  const whole = to.arrivalMs - from.arrivalMs;
+  const dwell = Math.min(LONGEST_DWELL_MS, whole * 0.3);
+  const fraction = (now - from.arrivalMs - dwell) / (whole - dwell);
+  return {
+    fromId: from.stationId,
+    toId: to.stationId,
+    fraction: Math.min(1, Math.max(0, fraction)),
+  };
+}
+
 export function between(from: Point, to: Point, fraction: number): Point {
   return {
     x: from.x + (to.x - from.x) * fraction,
     y: from.y + (to.y - from.y) * fraction,
     z: from.z + (to.z - from.z) * fraction,
   };
-}
-
-export function distance(a: Point, b: Point): number {
-  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }

@@ -6,8 +6,8 @@ body,
 }
 
 body {
-  background: #0a0e1a;
-  color: #e9e6dc;
+  background: #f6f3ea;
+  color: #1d1d1f;
   font:
     14px/1.4 "Gill Sans",
     "Gill Sans MT",
@@ -27,8 +27,8 @@ body {
   top: 16px;
   left: 16px;
   padding: 14px 16px;
-  background: rgba(10, 14, 26, 0.82);
-  border: 1px solid #2a3147;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid #d9d4c5;
   border-radius: 6px;
   pointer-events: none;
 }
@@ -42,7 +42,7 @@ body {
 
 .panel .status {
   margin: 2px 0 10px;
-  color: #9aa1b5;
+  color: #6b6a65;
 }
 
 .panel ul {
@@ -66,7 +66,7 @@ body {
 .panel .count {
   margin-left: auto;
   padding-left: 16px;
-  color: #9aa1b5;
+  color: #6b6a65;
   font-variant-numeric: tabular-nums;
 }
 
@@ -75,8 +75,8 @@ body {
   display: none;
   max-width: 280px;
   padding: 6px 10px;
-  background: #f4f1e8;
-  color: #12162a;
+  background: #1d1d1f;
+  color: #f6f3ea;
   border-radius: 4px;
   pointer-events: none;
   transform: translate(14px, 14px);

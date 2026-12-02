@@ -9,13 +9,15 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import { Stop } from "./types";
 
 export default __t.row({
   id: __t.string().primaryKey(),
   lineId: __t.string().name("line_id"),
   vehicleId: __t.string().name("vehicle_id"),
-  nextStationId: __t.string().name("next_station_id"),
-  expectedArrival: __t.timestamp().name("expected_arrival"),
+  get upcomingStops() {
+    return __t.array(Stop).name("upcoming_stops");
+  },
   platformName: __t.string().name("platform_name"),
   currentLocation: __t.string().name("current_location"),
   towards: __t.string(),

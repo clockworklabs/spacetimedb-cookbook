@@ -1,7 +1,7 @@
 // Writes what tfl.ts worked out into the tables.
 
 import type { Timestamp } from "spacetimedb";
-import type { Train, TxCtx } from "./schema";
+import type { Stop, Train, TxCtx } from "./schema";
 import type { Network } from "./tfl";
 
 export function replaceNetwork(tx: TxCtx, network: Network): void {
@@ -42,11 +42,18 @@ function sameTrain(a: Train, b: Train): boolean {
   return (
     a.lineId === b.lineId &&
     a.vehicleId === b.vehicleId &&
-    a.nextStationId === b.nextStationId &&
-    sameInstant(a.expectedArrival, b.expectedArrival) &&
+    a.upcomingStops.length === b.upcomingStops.length &&
+    a.upcomingStops.every((stop, i) => sameStop(stop, b.upcomingStops[i])) &&
     a.platformName === b.platformName &&
     a.currentLocation === b.currentLocation &&
     a.towards === b.towards
+  );
+}
+
+function sameStop(a: Stop, b: Stop): boolean {
+  return (
+    a.stationId === b.stationId &&
+    sameInstant(a.expectedArrival, b.expectedArrival)
   );
 }
 

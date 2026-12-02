@@ -16,8 +16,7 @@ export const LINES: Line[] = [
   { id: "bakerloo", name: "Bakerloo", colour: "#b36305" },
   { id: "central", name: "Central", colour: "#e32017" },
   { id: "piccadilly", name: "Piccadilly", colour: "#003688" },
-  // Black on the real map, which would vanish against a dark background.
-  { id: "northern", name: "Northern", colour: "#525a70" },
+  { id: "northern", name: "Northern", colour: "#1d1d1f" },
   { id: "jubilee", name: "Jubilee", colour: "#a0a5a9" },
   { id: "victoria", name: "Victoria", colour: "#0098d4" },
   { id: "waterloo-city", name: "Waterloo & City", colour: "#95cdba" },

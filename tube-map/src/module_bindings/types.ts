@@ -18,6 +18,12 @@ export const Station = __t.object("Station", {
 });
 export type Station = __Infer<typeof Station>;
 
+export const Stop = __t.object("Stop", {
+  stationId: __t.string(),
+  expectedArrival: __t.timestamp(),
+});
+export type Stop = __Infer<typeof Stop>;
+
 export const TflPollTimer = __t.object("TflPollTimer", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -36,8 +42,9 @@ export const Train = __t.object("Train", {
   id: __t.string(),
   lineId: __t.string(),
   vehicleId: __t.string(),
-  nextStationId: __t.string(),
-  expectedArrival: __t.timestamp(),
+  get upcomingStops() {
+    return __t.array(Stop);
+  },
   platformName: __t.string(),
   currentLocation: __t.string(),
   towards: __t.string(),
