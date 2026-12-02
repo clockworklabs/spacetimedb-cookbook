@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { Selection } from "./bookmark";
 import { idealise, type Spot } from "./layout";
 import { lineColour, lineDepth, lineName } from "./lines";
 import type { Station, TrackSegment, Train } from "./module_bindings/types";
@@ -89,6 +90,8 @@ export type Listeners = {
   // Called when a train or station is picked, about once a second while it
   // stays picked, and with nothing when it is let go.
   onSelect(facts: Facts | undefined): void;
+  // Called when the viewer clicks on a train or station, or on neither.
+  onPick(selection: Selection | undefined): void;
 };
 
 type Model = {
@@ -117,12 +120,16 @@ export type Scene = {
   ): void;
   setTrains(trains: readonly Train[]): void;
   setHiddenLines(lineIds: ReadonlySet<string>): void;
+  // Follows a train or visits a station, as though it had been clicked, or
+  // with nothing goes back to the default view. One that isn't on the map
+  // yet is picked when it turns up.
+  select(selection: Selection | undefined): void;
   dispose(): void;
 };
 
 export function createScene(
   container: HTMLElement,
-  { onHover, onSelect }: Listeners,
+  { onHover, onSelect, onPick }: Listeners,
 ): Scene {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(window.devicePixelRatio);
@@ -329,6 +336,7 @@ export function createScene(
 
     // Trains that arrived before the network did can now be placed.
     for (const model of models.values()) brief(model, model.train);
+    seek();
   }
 
   // A glass pillar joins the markers of a station that several lines share,
@@ -439,6 +447,7 @@ export function createScene(
     for (const id of models.keys()) {
       if (!seen.has(id)) models.delete(id);
     }
+    seek();
   }
 
   // Where a model should be right now, having turned it to face that way.
@@ -506,6 +515,25 @@ export function createScene(
     };
     controls.enabled = false;
     factsSentAt = 0;
+  }
+
+  // What `select` asked for, until it can be found on the map.
+  let wanted: Selection | undefined;
+
+  function select(selection: Selection | undefined) {
+    wanted = selection;
+    if (selection) seek();
+    else goHome();
+  }
+
+  function seek() {
+    // A train can't be followed until there is track to put it on.
+    if (!wanted || platforms.size === 0) return;
+    if (wanted.kind === "train" && models.has(wanted.id)) follow(wanted.id);
+    else if (wanted.kind === "station" && calls.has(wanted.id))
+      visit(wanted.id);
+    else return;
+    wanted = undefined;
   }
 
   function goHome() {
@@ -787,9 +815,17 @@ export function createScene(
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4)
       return;
     const picked = pick(event);
-    if (typeof picked === "object") follow(picked.train.id);
-    else if (picked !== undefined) visit(picked);
-    else goHome();
+    wanted = undefined;
+    if (typeof picked === "object") {
+      follow(picked.train.id);
+      onPick({ kind: "train", id: picked.train.id });
+    } else if (picked !== undefined) {
+      visit(picked);
+      onPick({ kind: "station", id: picked });
+    } else {
+      goHome();
+      onPick(undefined);
+    }
   }
   renderer.domElement.addEventListener("pointermove", onPointerMove);
   renderer.domElement.addEventListener("pointerleave", onPointerLeave);
@@ -800,6 +836,7 @@ export function createScene(
     setNetwork,
     setTrains,
     setHiddenLines,
+    select,
     dispose() {
       renderer.setAnimationLoop(null);
       resizeObserver.disconnect();

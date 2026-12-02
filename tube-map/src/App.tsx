@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSpacetimeDB, useTable } from "spacetimedb/react";
+import { fromHash, toHash } from "./bookmark";
 import { LINES, lineColour, lineName } from "./lines";
 import { tables } from "./module_bindings";
 import { createScene, type Facts, type Scene } from "./scene";
@@ -45,9 +46,33 @@ function App() {
         tooltip.replaceChildren(title, ...lines);
       },
       onSelect: setSelected,
+      onPick(selection) {
+        // Into the address bar, where it can be bookmarked. Clearing it
+        // properly, rather than leaving a bare "#", takes pushState.
+        const hash = toHash(selection);
+        if (hash === window.location.hash) return;
+        if (hash) window.location.hash = hash;
+        else
+          window.history.pushState(
+            null,
+            "",
+            window.location.pathname + window.location.search,
+          );
+      },
     });
     sceneRef.current = scene;
-    return () => scene.dispose();
+
+    // And back out of it: on arrival, and when the viewer goes back or
+    // forward, or edits it.
+    const followAddress = () => scene.select(fromHash(window.location.hash));
+    if (fromHash(window.location.hash)) followAddress();
+    window.addEventListener("hashchange", followAddress);
+    window.addEventListener("popstate", followAddress);
+    return () => {
+      window.removeEventListener("hashchange", followAddress);
+      window.removeEventListener("popstate", followAddress);
+      scene.dispose();
+    };
   }, []);
 
   // These run after the effect above, and again whenever the rows change.
