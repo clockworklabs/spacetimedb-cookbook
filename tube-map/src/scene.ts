@@ -74,6 +74,9 @@ const SPEED_EASE_PER_SECOND = 1.5;
 // A ring spreads from a station's marker whenever a train arrives or leaves.
 const PULSE = { ms: 1800, reach: 3.2, most: 400 };
 
+// The ticks across the track. Half of each is sunk into it.
+const SLEEPER = { gap: 0.12, length: 0.03, height: 0.01 };
+
 // How quickly a model swings round to a new heading. A turn of more than
 // `REVERSAL` is a train setting off back the way it came, which real trains
 // do without turning round, so the model doesn't either.
@@ -465,6 +468,39 @@ export function createScene(
         placer.updateMatrix();
         track.setMatrixAt(index, placer.matrix);
       });
+
+      // Sleepers: ticks across the track at even steps, a shade off its
+      // colour. They are what gives a sense of speed from behind a train,
+      // where otherwise the track ahead is one flat colour.
+      const sleeperPlaces = stretches.flatMap(({ a, b }) => {
+        const length = Math.hypot(a.x - b.x, a.z - b.z);
+        const clear = length - 2 * STATION.radius;
+        const count = Math.max(0, Math.floor(clear / SLEEPER.gap));
+        const first = (length - (count - 1) * SLEEPER.gap) / 2;
+        return Array.from({ length: count }, (_, index) => ({
+          at: between(a, b, (first + index * SLEEPER.gap) / length),
+          towards: b,
+        }));
+      });
+      const shade = new THREE.Color(lineColour(lineId));
+      const pale =
+        0.2126 * shade.r + 0.7152 * shade.g + 0.0722 * shade.b > 0.35;
+      shade.lerp(new THREE.Color(pale ? "#000000" : "#ffffff"), 0.22);
+      const sleepers = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(TRACK.width, SLEEPER.height, SLEEPER.length),
+        new THREE.MeshLambertMaterial({ color: shade }),
+        Math.max(1, sleeperPlaces.length),
+      );
+      sleepers.count = sleeperPlaces.length;
+      sleepers.receiveShadow = true;
+      placer.scale.set(1, 1, 1);
+      sleeperPlaces.forEach(({ at, towards }, index) => {
+        placer.position.set(at.x, at.y + TRACK.height / 2, at.z);
+        placer.lookAt(towards.x, at.y + TRACK.height / 2, towards.z);
+        placer.updateMatrix();
+        sleepers.setMatrixAt(index, placer.matrix);
+      });
+      group.add(sleepers);
 
       // Where the line calls at a station, the Tube map's marker: a white
       // disc with a black rim.
