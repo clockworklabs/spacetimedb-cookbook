@@ -48,7 +48,7 @@ const ROOF = "#d4d6da";
 
 // The body's cross-section, anticlockwise from the bottom left, with a
 // corner wherever the colour changes on the way up the side.
-function profile(): THREE.Shape {
+function profile(): THREE.Vector2[] {
   const corner = (centreX: number, from: number) =>
     [1, 2, 3].map((step) => {
       const angle = from + (step * Math.PI) / 6;
@@ -65,7 +65,7 @@ function profile(): THREE.Shape {
       SHOULDER + ROOF_RISE * Math.sin(angle),
     );
   });
-  return new THREE.Shape([
+  return [
     new THREE.Vector2(-HALF_WIDTH + CORNER, FLOOR),
     new THREE.Vector2(HALF_WIDTH - CORNER, FLOOR),
     ...corner(HALF_WIDTH - CORNER, -Math.PI / 2),
@@ -73,7 +73,7 @@ function profile(): THREE.Shape {
     ...roof,
     ...side.reverse().map((y) => new THREE.Vector2(-HALF_WIDTH, y)),
     ...corner(-HALF_WIDTH + CORNER, Math.PI / 2),
-  ]);
+  ];
 }
 
 type Paint = string | "stripe";
@@ -98,24 +98,67 @@ function body(): {
   livery: THREE.BufferGeometry;
   stripe: THREE.BufferGeometry;
 } {
-  const extruded = new THREE.ExtrudeGeometry(profile(), {
-    depth: STRAIGHT,
-    steps: PANELS,
-    bevelEnabled: true,
-    bevelThickness: NOSE.length,
-    bevelSize: NOSE.inset,
-    bevelOffset: -NOSE.inset,
-    bevelSegments: 6,
-  });
-  extruded.translate(0, 0, -STRAIGHT / 2);
-  extruded.deleteAttribute("normal");
-  extruded.deleteAttribute("uv");
-  const welded = mergeVertices(extruded);
+  // The cross-section, repeated along the train as a row of hoops. Along the
+  // straight they are full size; over the nose and tail they shrink towards
+  // the middle, quickly at first and then gently, which rounds the ends.
+  const outline = profile();
+  const middleHeight = (FLOOR + SHOULDER + ROOF_RISE) / 2;
+  const NOSE_HOOPS = 6;
+  const end = (direction: 1 | -1) =>
+    Array.from({ length: NOSE_HOOPS }, (_, index) => {
+      const angle = ((index + 1) / NOSE_HOOPS) * (Math.PI / 2);
+      return {
+        z: direction * (STRAIGHT / 2 + NOSE.length * Math.sin(angle)),
+        scale: 1 - (NOSE.inset / HALF_WIDTH) * (1 - Math.cos(angle)),
+      };
+    });
+  const hoops = [
+    ...end(-1).reverse(),
+    ...Array.from({ length: PANELS + 1 }, (_, index) => ({
+      z: -STRAIGHT / 2 + (index / PANELS) * STRAIGHT,
+      scale: 1,
+    })),
+    ...end(1),
+  ].map(({ z, scale }) =>
+    outline.map(
+      ({ x, y }) =>
+        new THREE.Vector3(
+          x * scale,
+          middleHeight + (y - middleHeight) * scale,
+          z,
+        ),
+    ),
+  );
+
+  const triangles: THREE.Vector3[] = [];
+  const around = outline.map((_, index) => [
+    index,
+    (index + 1) % outline.length,
+  ]);
+  for (let hoop = 0; hoop + 1 < hoops.length; hoop++) {
+    const back = hoops[hoop];
+    const front = hoops[hoop + 1];
+    for (const [i, j] of around) {
+      triangles.push(back[i], back[j], front[j], back[i], front[j], front[i]);
+    }
+  }
+  // A flat face closes each end.
+  const tail = hoops[0];
+  const nose = hoops[hoops.length - 1];
+  const centreOf = (hoop: THREE.Vector3[]) =>
+    new THREE.Vector3(0, middleHeight, hoop[0].z);
+  for (const [i, j] of around) {
+    triangles.push(centreOf(nose), nose[i], nose[j]);
+    triangles.push(centreOf(tail), tail[j], tail[i]);
+  }
+
+  const faceted = new THREE.BufferGeometry().setFromPoints(triangles);
+  const welded = mergeVertices(faceted);
   welded.computeVertexNormals();
   const loose = welded.toNonIndexed();
   const positions = loose.getAttribute("position");
   const normals = loose.getAttribute("normal");
-  extruded.dispose();
+  faceted.dispose();
   welded.dispose();
 
   const parts = {
