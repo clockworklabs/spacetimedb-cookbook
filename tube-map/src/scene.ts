@@ -19,8 +19,12 @@ import {
 import { liveryGeometry, stripeGeometry } from "./trainModel";
 
 // Sizes, in the scene's units: neighbouring stations are about 1 apart.
-const TRACK_WIDTH = 0.09;
-const STATION = { radius: 0.14, rim: 0.04, height: 0.06 };
+// The track is just wide enough to reach under the outer wheels of a train
+// each way: twice a train's distance from the middle (LANE) plus the width
+// of its underframe. A station's marker is wider still, so that it covers
+// the corner where two lengths of track meet.
+const TRACK = { width: 0.2, height: 0.09 };
+const STATION = { radius: 0.17, rim: 0.045, height: 0.06 };
 const MAX_TRAINS = 1000;
 
 const PAPER = "#f6f3ea";
@@ -250,7 +254,7 @@ export function createScene(
         (l) => l.lineId === lineId,
       );
       const track = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(TRACK_WIDTH, TRACK_WIDTH, 1),
+        new THREE.BoxGeometry(TRACK.width, TRACK.height, 1),
         new THREE.MeshLambertMaterial({ color: lineColour(lineId) }),
         stretches.length,
       );
@@ -290,7 +294,7 @@ export function createScene(
         // train standing here stands on it, not in it.
         placer.position.set(
           point.x,
-          point.y + TRACK_WIDTH / 2 + 0.006 - STATION.height / 2,
+          point.y + TRACK.height / 2 + 0.006 - STATION.height / 2,
           point.z,
         );
         placer.updateMatrix();
@@ -668,7 +672,7 @@ export function createScene(
       }
 
       placer.position.copy(model.shown);
-      placer.position.y += TRACK_WIDTH / 2;
+      placer.position.y += TRACK.height / 2;
       placer.rotation.set(0, model.facing, 0);
       placer.updateMatrix();
       livery.setMatrixAt(drawn.length, placer.matrix);
