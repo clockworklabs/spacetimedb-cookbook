@@ -734,16 +734,19 @@ export function createScene(
     raycaster.setFromCamera(pointer, camera);
     // The trains have moved since the mesh last measured itself.
     livery.computeBoundingSphere();
+    stripes.computeBoundingSphere();
 
     const showing = [...lineParts.values()].filter(
       ({ group }) => group.visible,
     );
     const [hit] = raycaster.intersectObjects([
       livery,
+      stripes,
       ...showing.map(({ markers }) => markers),
     ]);
     if (hit?.instanceId === undefined) return undefined;
-    if (hit.object === livery) return drawn[hit.instanceId];
+    if (hit.object === livery || hit.object === stripes)
+      return drawn[hit.instanceId];
     return showing.find(({ markers }) => markers === hit.object)?.stationIds[
       hit.instanceId
     ];

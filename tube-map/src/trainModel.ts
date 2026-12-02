@@ -1,20 +1,42 @@
-// A model tube train: a single car in something like the Underground's
-// livery, with white sides, a blue skirt, red doors and a red cab at each end.
+// A model tube train: a single car with the rounded shape that gives the
+// Tube its name, in something like the Underground's livery: white sides
+// over a blue skirt, red doors, and a red cab at each end.
 //
 // It comes as two shapes, because every train shares the livery but each has
 // a stripe along its roof in its line's colour, so that you can tell them
-// apart from above.
+// apart from above. The two fit together into one smooth body.
 // Both are built nose towards +z, standing on y = 0.
 
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import {
+  mergeGeometries,
+  mergeVertices,
+} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-const CARS = 1;
-const CAR = { length: 0.2, width: 0.11, gap: 0.02 };
+const LENGTH = 0.17;
+const HALF_WIDTH = 0.045;
 
-const FLOOR = 0.025; // Top of the underframe, bottom of the body.
-const BODY_HEIGHT = 0.085;
-const ROOF_HEIGHT = 0.014;
+// Heights, from the track up.
+const FLOOR = 0.018; // Bottom of the body.
+const SKIRT_TOP = 0.03;
+const WINDOW_BOTTOM = 0.046;
+const WINDOW_TOP = 0.064;
+const SHOULDER = 0.07; // Where the sides give way to the arch of the roof.
+const ROOF_RISE = 0.022;
+
+// How far the ends are rounded off, inwards and along the train.
+const NOSE = { inset: 0.014, length: 0.022 };
+const CORNER = 0.01; // The rounding where the sides meet the floor.
+
+// The sides are divided along the train into this many panels, each a door,
+// a window or part of a cab.
+const PANELS = 16;
+const DOOR_PANELS = [3, 4, 11, 12];
+const STRAIGHT = LENGTH - 2 * NOSE.length;
+
+// The roof arch is drawn as this many flat strips, and the middle third of
+// them is the stripe.
+const ROOF_STRIPS = 12;
 
 const WHITE = "#f7f7f5";
 const BLUE = "#1c3f94";
@@ -24,105 +46,192 @@ const STEEL = "#2b2d33";
 const LAMP = "#fff3b0";
 const ROOF = "#d4d6da";
 
-const TRAIN_LENGTH = CARS * CAR.length + (CARS - 1) * CAR.gap;
-
-// A box of one colour, centred on (0, y, z).
-function box(
-  [width, height, length]: [number, number, number],
-  [y, z]: [number, number],
-  colour: string,
-  x = 0,
-): THREE.BufferGeometry {
-  const geometry = new THREE.BoxGeometry(width, height, length);
-  geometry.translate(x, y, z);
-  const { r, g, b } = new THREE.Color(colour);
-  const corners = geometry.getAttribute("position").count;
-  const colours = new Float32Array(corners * 3);
-  for (let i = 0; i < corners; i++) colours.set([r, g, b], i * 3);
-  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  return geometry;
+// The body's cross-section, anticlockwise from the bottom left, with a
+// corner wherever the colour changes on the way up the side.
+function profile(): THREE.Shape {
+  const corner = (centreX: number, from: number) =>
+    [1, 2, 3].map((step) => {
+      const angle = from + (step * Math.PI) / 6;
+      return new THREE.Vector2(
+        centreX + CORNER * Math.cos(angle),
+        FLOOR + CORNER + CORNER * Math.sin(angle),
+      );
+    });
+  const side = [SKIRT_TOP, WINDOW_BOTTOM, WINDOW_TOP, SHOULDER];
+  const roof = Array.from({ length: ROOF_STRIPS - 1 }, (_, index) => {
+    const angle = ((index + 1) * Math.PI) / ROOF_STRIPS;
+    return new THREE.Vector2(
+      HALF_WIDTH * Math.cos(angle),
+      SHOULDER + ROOF_RISE * Math.sin(angle),
+    );
+  });
+  return new THREE.Shape([
+    new THREE.Vector2(-HALF_WIDTH + CORNER, FLOOR),
+    new THREE.Vector2(HALF_WIDTH - CORNER, FLOOR),
+    ...corner(HALF_WIDTH - CORNER, -Math.PI / 2),
+    ...side.map((y) => new THREE.Vector2(HALF_WIDTH, y)),
+    ...roof,
+    ...side.reverse().map((y) => new THREE.Vector2(-HALF_WIDTH, y)),
+    ...corner(-HALF_WIDTH + CORNER, Math.PI / 2),
+  ]);
 }
 
-// Where each car's middle is, front car first.
-const carCentres = Array.from(
-  { length: CARS },
-  (_, index) =>
-    TRAIN_LENGTH / 2 - CAR.length / 2 - index * (CAR.length + CAR.gap),
-);
+type Paint = string | "stripe";
+
+// What colour a spot on the body is.
+function paint(x: number, y: number, z: number): Paint {
+  if (Math.abs(z) > STRAIGHT / 2) return RED; // The rounded nose and tail.
+  if (y > SHOULDER) {
+    return Math.abs(x) < HALF_WIDTH * Math.cos(Math.PI / 3) ? "stripe" : ROOF;
+  }
+  if (y < SKIRT_TOP) return BLUE;
+
+  const panel = Math.floor((z / STRAIGHT + 0.5) * PANELS);
+  const cab = panel === 0 || panel === PANELS - 1;
+  if (y > WINDOW_BOTTOM && y < WINDOW_TOP) return cab ? RED : GLASS;
+  return cab || DOOR_PANELS.includes(panel) ? RED : WHITE;
+}
+
+// The body as loose triangles, shaded smoothly all the way round, and sorted
+// into the livery (with its colours) and the stripe.
+function body(): {
+  livery: THREE.BufferGeometry;
+  stripe: THREE.BufferGeometry;
+} {
+  const extruded = new THREE.ExtrudeGeometry(profile(), {
+    depth: STRAIGHT,
+    steps: PANELS,
+    bevelEnabled: true,
+    bevelThickness: NOSE.length,
+    bevelSize: NOSE.inset,
+    bevelOffset: -NOSE.inset,
+    bevelSegments: 6,
+  });
+  extruded.translate(0, 0, -STRAIGHT / 2);
+  extruded.deleteAttribute("normal");
+  extruded.deleteAttribute("uv");
+  const welded = mergeVertices(extruded);
+  welded.computeVertexNormals();
+  const loose = welded.toNonIndexed();
+  const positions = loose.getAttribute("position");
+  const normals = loose.getAttribute("normal");
+  extruded.dispose();
+  welded.dispose();
+
+  const parts = {
+    livery: {
+      positions: [] as number[],
+      normals: [] as number[],
+      colours: [] as number[],
+    },
+    stripe: {
+      positions: [] as number[],
+      normals: [] as number[],
+      colours: [] as number[],
+    },
+  };
+  const colour = new THREE.Color();
+  for (let first = 0; first < positions.count; first += 3) {
+    const corners = [first, first + 1, first + 2];
+    const middle = (axis: "getX" | "getY" | "getZ") =>
+      corners.reduce((sum, corner) => sum + positions[axis](corner), 0) / 3;
+    const painted = paint(middle("getX"), middle("getY"), middle("getZ"));
+    const part = painted === "stripe" ? parts.stripe : parts.livery;
+    colour.set(painted === "stripe" ? "#ffffff" : painted);
+    for (const corner of corners) {
+      part.positions.push(
+        positions.getX(corner),
+        positions.getY(corner),
+        positions.getZ(corner),
+      );
+      part.normals.push(
+        normals.getX(corner),
+        normals.getY(corner),
+        normals.getZ(corner),
+      );
+      part.colours.push(colour.r, colour.g, colour.b);
+    }
+  }
+  loose.dispose();
+
+  const geometry = (part: typeof parts.livery) =>
+    new THREE.BufferGeometry()
+      .setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(part.positions, 3),
+      )
+      .setAttribute("normal", new THREE.Float32BufferAttribute(part.normals, 3))
+      .setAttribute("color", new THREE.Float32BufferAttribute(part.colours, 3));
+  return { livery: geometry(parts.livery), stripe: geometry(parts.stripe) };
+}
+
+// A flat or boxy extra in one colour, as loose triangles like the body.
+function trim(
+  geometry: THREE.BufferGeometry,
+  colour: string,
+): THREE.BufferGeometry {
+  const loose = geometry.toNonIndexed();
+  geometry.dispose();
+  loose.deleteAttribute("uv");
+  const { r, g, b } = new THREE.Color(colour);
+  const corners = loose.getAttribute("position").count;
+  const colours = new Float32Array(corners * 3);
+  for (let i = 0; i < corners; i++) colours.set([r, g, b], i * 3);
+  loose.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  return loose;
+}
 
 export function liveryGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const proud = 0.004; // How far trim stands out from the body side.
-
-  carCentres.forEach((z, index) => {
-    const bodyMiddle = FLOOR + BODY_HEIGHT / 2;
-    parts.push(
-      box([CAR.width * 0.75, FLOOR, CAR.length * 0.9], [FLOOR / 2, z], STEEL),
-      box([CAR.width, BODY_HEIGHT, CAR.length], [bodyMiddle, z], WHITE),
-      box(
-        [CAR.width * 0.92, ROOF_HEIGHT, CAR.length * 0.96],
-        [FLOOR + BODY_HEIGHT + ROOF_HEIGHT / 2, z],
-        ROOF,
+  const parts = [
+    body().livery,
+    trim(
+      new THREE.BoxGeometry(HALF_WIDTH * 1.3, FLOOR, LENGTH * 0.8).translate(
+        0,
+        FLOOR / 2,
+        0,
       ),
-      box([CAR.width + proud, 0.018, CAR.length], [FLOOR + 0.009, z], BLUE),
-      box(
-        [CAR.width + proud, 0.03, CAR.length * 0.86],
-        [FLOOR + 0.058, z],
+      STEEL,
+    ),
+  ];
+
+  // On the flat of each end, a windscreen and a pair of lamps: white at the
+  // front, red at the back.
+  const proud = 0.002;
+  for (const end of [1, -1]) {
+    const face = (geometry: THREE.BufferGeometry, x: number, y: number) =>
+      geometry
+        .rotateY(end === 1 ? 0 : Math.PI)
+        .translate(x, y, end * (LENGTH / 2 + proud));
+    parts.push(
+      trim(
+        face(
+          new THREE.PlaneGeometry(HALF_WIDTH * 1.2, WINDOW_TOP - WINDOW_BOTTOM),
+          0,
+          (WINDOW_TOP + WINDOW_BOTTOM) / 2,
+        ),
         GLASS,
       ),
     );
-    // Two pairs of doors a side.
-    for (const along of [-CAR.length / 4, CAR.length / 4]) {
+    for (const side of [-1, 1]) {
       parts.push(
-        box(
-          [CAR.width + proud * 2, BODY_HEIGHT * 0.8, 0.028],
-          [FLOOR + BODY_HEIGHT * 0.42, z + along],
-          RED,
+        trim(
+          face(
+            new THREE.CircleGeometry(0.005, 12),
+            side * HALF_WIDTH * 0.45,
+            0.038,
+          ),
+          end === 1 ? LAMP : "#8c1512",
         ),
       );
     }
+  }
 
-    // A cab at each end of the train: red, with a windscreen and lamps.
-    const ends = [index === 0 ? 1 : 0, index === CARS - 1 ? -1 : 0].filter(
-      (end) => end !== 0,
-    );
-    for (const end of ends) {
-      const face = z + (end * CAR.length) / 2;
-      parts.push(
-        box([CAR.width, BODY_HEIGHT, 0.012], [bodyMiddle, face], RED),
-        box([CAR.width * 0.8, 0.03, 0.016], [FLOOR + 0.058, face], GLASS),
-      );
-      for (const side of [-1, 1]) {
-        parts.push(
-          box(
-            [0.02, 0.012, 0.02],
-            [FLOOR + 0.02, face],
-            end === 1 ? LAMP : RED,
-            side * CAR.width * 0.32,
-          ),
-        );
-      }
-    }
-  });
-
-  return merged(parts);
+  const whole = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
+  return whole;
 }
 
 // White, to be tinted with the line's colour.
 export function stripeGeometry(): THREE.BufferGeometry {
-  return merged(
-    carCentres.map((z) =>
-      box(
-        [CAR.width * 0.45, 0.008, CAR.length * 0.9],
-        [FLOOR + BODY_HEIGHT + ROOF_HEIGHT + 0.004, z],
-        "#ffffff",
-      ),
-    ),
-  );
-}
-
-function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const whole = mergeGeometries(parts);
-  for (const part of parts) part.dispose();
-  return whole;
+  return body().stripe;
 }
