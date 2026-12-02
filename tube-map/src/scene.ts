@@ -21,7 +21,12 @@ import {
 } from "./placement";
 import { liveryGeometry, stripeGeometry } from "./trainModel";
 
-// Sizes, in the scene's units: neighbouring stations are about 1 apart.
+// How far apart neighbouring stations are drawn, give or take. Trains run in
+// real time, so the further apart the stations are compared with the size of
+// a train, the faster the trains appear to go.
+const STATION_SPACING = 2;
+
+// Sizes, in the scene's units.
 // The track is just wide enough to reach under the outer wheels of a train
 // each way: twice a train's distance from the middle (LANE) plus the width
 // of its underframe. A station's marker is wider still, so that it covers
@@ -173,7 +178,7 @@ export function createScene(
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.62;
   controls.minDistance = 1.5;
-  controls.maxDistance = 150;
+  controls.maxDistance = 300;
 
   // The network, rebuilt whenever the station or track tables change.
   const network = new THREE.Group();
@@ -231,6 +236,7 @@ export function createScene(
     const spots = idealise(
       realPlaces,
       segments.map((s) => [s.fromStationId, s.toStationId] as const),
+      { spacing: STATION_SPACING },
     );
     platforms = new Map();
     incoming = new Map();
