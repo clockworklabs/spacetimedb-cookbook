@@ -63,6 +63,11 @@ const SLIDE_PER_SECOND = 0.35;
 export type Hover = { title: string; lines: string[] };
 
 // How far off the camera settles to look at a station.
+// The pillar joining an interchange's levels is thin enough to pass between
+// the trains on either side of the track's middle (LANE less half a train's
+// width leaves 0.025).
+const PILLAR_RADIUS = 0.02;
+
 const STATION_VIEW_DISTANCE = 4.5;
 
 // What there is to say about the train being followed, or the station being
@@ -312,19 +317,12 @@ export function createScene(
     }
 
     poles = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(
-        STATION.radius,
-        STATION.radius,
-        1,
-        24,
-        1,
-        true,
-      ),
-      // Glass, so that the trains passing through it still show.
+      new THREE.CylinderGeometry(PILLAR_RADIUS, PILLAR_RADIUS, 1, 12, 1, true),
+      // Smoked glass, so that it doesn't hide what is behind it.
       new THREE.MeshBasicMaterial({
         color: INK,
         transparent: true,
-        opacity: 0.12,
+        opacity: 0.4,
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
