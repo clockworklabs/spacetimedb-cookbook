@@ -130,6 +130,14 @@ export function whereabouts(
   };
 }
 
+// The shortest turn from one heading to another, in radians: from -π up to π,
+// so that a train pointing just west of north turns a little to face just
+// east of it, and not the long way round.
+export function turn(from: number, to: number): number {
+  const circle = 2 * Math.PI;
+  return ((((to - from + Math.PI) % circle) + circle) % circle) - Math.PI;
+}
+
 export function between(from: Point, to: Point, fraction: number): Point {
   return {
     x: from.x + (to.x - from.x) * fraction,

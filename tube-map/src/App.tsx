@@ -1,8 +1,16 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSpacetimeDB, useTable } from "spacetimedb/react";
-import { LINES } from "./lines";
+import { LINES, lineColour, lineName } from "./lines";
 import { tables } from "./module_bindings";
-import { createScene, type Scene } from "./scene";
+import { createScene, type Facts, type Scene } from "./scene";
+
+// The most stops or trains to list in the panel about what was clicked.
+const LONGEST_LIST = 8;
+
+// "3 min", as the platform indicators have it.
+function timeAway(seconds: number): string {
+  return seconds < 30 ? "due" : `${Math.round(seconds / 60)} min`;
+}
 
 function App() {
   const { isActive } = useSpacetimeDB();
@@ -13,23 +21,30 @@ function App() {
   const mapRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<Scene>();
+  const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const [selected, setSelected] = useState<Facts>();
 
   useEffect(() => {
     const tooltip = tooltipRef.current!;
-    const scene = createScene(mapRef.current!, (hover, x, y) => {
-      // Straight to the DOM: this fires on every mouse move.
-      tooltip.style.display = hover ? "block" : "none";
-      if (!hover) return;
-      tooltip.style.left = `${x}px`;
-      tooltip.style.top = `${y}px`;
-      const title = document.createElement("strong");
-      title.textContent = hover.title;
-      const lines = hover.lines.map((text) => {
-        const line = document.createElement("div");
-        line.textContent = text;
-        return line;
-      });
-      tooltip.replaceChildren(title, ...lines);
+    const scene = createScene(mapRef.current!, {
+      onHover(hover, x, y) {
+        // Straight to the DOM: this fires on every mouse move.
+        tooltip.style.display = hover ? "block" : "none";
+        if (!hover) return;
+        tooltip.style.left = `${x}px`;
+        tooltip.style.top = `${y}px`;
+        const title = document.createElement("strong");
+        title.textContent = hover.title;
+        const lines = hover.lines.map((text) => {
+          const line = document.createElement("div");
+          line.textContent = text;
+          return line;
+        });
+        tooltip.replaceChildren(title, ...lines);
+      },
+      onSelect: setSelected,
     });
     sceneRef.current = scene;
     return () => scene.dispose();
@@ -42,6 +57,16 @@ function App() {
   useEffect(() => {
     sceneRef.current?.setTrains(trains);
   }, [trains]);
+  useEffect(() => {
+    sceneRef.current?.setHiddenLines(hiddenLines);
+  }, [hiddenLines]);
+
+  const toggleLine = (lineId: string) =>
+    setHiddenLines((hidden) => {
+      const next = new Set(hidden);
+      if (!next.delete(lineId)) next.add(lineId);
+      return next;
+    });
 
   const trainCounts = new Map<string, number>();
   for (const { lineId } of trains) {
@@ -59,13 +84,88 @@ function App() {
         <ul>
           {LINES.map((line) => (
             <li key={line.id}>
-              <span className="swatch" style={{ background: line.colour }} />
-              {line.name}
-              <span className="count">{trainCounts.get(line.id) ?? 0}</span>
+              <button
+                type="button"
+                aria-pressed={!hiddenLines.has(line.id)}
+                title={
+                  hiddenLines.has(line.id) ? "Show this line" : "Hide this line"
+                }
+                onClick={() => toggleLine(line.id)}
+              >
+                <span className="swatch" style={{ background: line.colour }} />
+                <span className="name">{line.name}</span>
+                <span className="count">{trainCounts.get(line.id) ?? 0}</span>
+              </button>
             </li>
           ))}
         </ul>
+        <div className="hint">
+          Click a line to hide it, a train to follow it, a station to visit it,
+          and the background to come back. W, A, S and D move the camera.
+        </div>
       </div>
+      {selected?.kind === "train" && (
+        <div className="facts">
+          <div
+            className="band"
+            style={{ background: lineColour(selected.lineId) }}
+          />
+          <h2>{lineName(selected.lineId)} line</h2>
+          <div className="quiet">
+            to {selected.towards || "an unknown destination"}
+          </div>
+          <dl>
+            <dt>Train</dt>
+            <dd>{selected.vehicleId}</dd>
+            <dt>Now</dt>
+            <dd>{selected.currentLocation || "Location not reported"}</dd>
+            <dt>Next platform</dt>
+            <dd>{selected.platformName || "Not reported"}</dd>
+          </dl>
+          <h3>Calling at</h3>
+          {selected.stops.length === 0 && (
+            <div className="quiet">Nothing further reported</div>
+          )}
+          <ol>
+            {selected.stops.slice(0, LONGEST_LIST).map((stop) => (
+              <li key={stop.name}>
+                {stop.name}
+                <span className="count">{timeAway(stop.secondsAway)}</span>
+              </li>
+            ))}
+          </ol>
+          {selected.stops.length > LONGEST_LIST && (
+            <div className="quiet">
+              and {selected.stops.length - LONGEST_LIST} more
+            </div>
+          )}
+        </div>
+      )}
+      {selected?.kind === "station" && (
+        <div className="facts">
+          <div className="band" />
+          <h2>{selected.name}</h2>
+          <div className="quiet">
+            {selected.lineIds.map(lineName).join(", ")}
+          </div>
+          <h3>Next trains</h3>
+          {selected.arrivals.length === 0 && (
+            <div className="quiet">None reported</div>
+          )}
+          <ol>
+            {selected.arrivals.slice(0, LONGEST_LIST).map((arrival) => (
+              <li key={arrival.trainId}>
+                <span
+                  className="swatch"
+                  style={{ background: lineColour(arrival.lineId) }}
+                />
+                {arrival.towards || lineName(arrival.lineId)}
+                <span className="count">{timeAway(arrival.secondsAway)}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <div className="tooltip" ref={tooltipRef} />
     </>
   );

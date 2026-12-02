@@ -10,6 +10,7 @@ import {
   between,
   previousStationId,
   project,
+  turn,
   whereabouts,
   type Point,
   type TimedStop,
@@ -28,7 +29,67 @@ const INK = "#1d1d1f";
 // second. It softens whatever correction a fresh set of predictions brings.
 const CATCH_UP_PER_SECOND = 2;
 
-type Hover = { title: string; lines: string[] };
+// Trains keep to the left of the track, as far as this from its middle, so
+// that two passing in opposite directions go side by side and not through
+// each other.
+const LANE = 0.07;
+
+// How quickly a model swings round to a new heading. A turn of more than
+// `REVERSAL` is a train setting off back the way it came, which real trains
+// do without turning round, so the model doesn't either.
+const TURN_PER_SECOND = 5;
+const REVERSAL = Math.PI * 0.8;
+
+// Where the camera sits to follow a train: behind it, above, and a little to
+// one side, looking down the track ahead.
+const FOLLOW = { behind: 1.1, above: 0.5, aside: 0.18, ahead: 1.6 };
+const CAMERA_EASE_PER_SECOND = 3;
+
+// The keys that slide the camera over the map, as (rightwards, forwards).
+// Holding one crosses about this share of the distance to the map a second.
+const SLIDE_KEYS: Record<string, [number, number]> = {
+  KeyW: [0, 1],
+  KeyS: [0, -1],
+  KeyA: [-1, 0],
+  KeyD: [1, 0],
+};
+const SLIDE_PER_SECOND = 0.35;
+
+export type Hover = { title: string; lines: string[] };
+
+// How far off the camera settles to look at a station.
+const STATION_VIEW_DISTANCE = 4.5;
+
+// What there is to say about the train being followed, or the station being
+// looked at.
+export type Facts =
+  | {
+      kind: "train";
+      lineId: string;
+      towards: string;
+      vehicleId: string;
+      currentLocation: string;
+      platformName: string;
+      stops: { name: string; secondsAway: number }[];
+    }
+  | {
+      kind: "station";
+      name: string;
+      lineIds: string[];
+      arrivals: {
+        trainId: string;
+        lineId: string;
+        towards: string;
+        secondsAway: number;
+      }[];
+    };
+
+export type Listeners = {
+  onHover(hover: Hover | undefined, x: number, y: number): void;
+  // Called when a train or station is picked, about once a second while it
+  // stays picked, and with nothing when it is let go.
+  onSelect(facts: Facts | undefined): void;
+};
 
 type Model = {
   train: Train;
@@ -44,9 +105,11 @@ type Model = {
   stretch: string;
   fraction: number;
   // Where the model is drawn, once it has been drawn anywhere, and which way
-  // it points.
+  // it points. `heading` is the way it ought to face, `facing` the way it
+  // does while it swings round.
   shown: THREE.Vector3 | undefined;
   heading: number;
+  facing: number;
 };
 
 export type Scene = {
@@ -55,12 +118,13 @@ export type Scene = {
     segments: readonly TrackSegment[],
   ): void;
   setTrains(trains: readonly Train[]): void;
+  setHiddenLines(lineIds: ReadonlySet<string>): void;
   dispose(): void;
 };
 
 export function createScene(
   container: HTMLElement,
-  onHover: (hover: Hover | undefined, x: number, y: number) => void,
+  { onHover, onSelect }: Listeners,
 ): Scene {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(window.devicePixelRatio);
@@ -83,8 +147,15 @@ export function createScene(
   // The network, rebuilt whenever the station or track tables change.
   const network = new THREE.Group();
   scene.add(network);
-  let stationMarkers: THREE.InstancedMesh | undefined;
-  let markerNames: string[] = [];
+  // Each line's track and station markers, so that a line can be hidden.
+  let lineParts = new Map<
+    string,
+    { group: THREE.Group; markers: THREE.InstancedMesh; stationIds: string[] }
+  >();
+  let hiddenLines: ReadonlySet<string> = new Set();
+  // Station id to where each line calls there.
+  let calls = new Map<string, { lineId: string; point: Point }[]>();
+  let poles: THREE.InstancedMesh | undefined;
   let stationNames = new Map<string, string>();
   // Where each station really is, in kilometres, for judging journey times.
   let realPlaces = new Map<string, Spot>();
@@ -155,77 +226,83 @@ export function createScene(
       lengths.set(`${lineId}/${ends}`, { lineId, a, b });
     }
 
-    const placer = new THREE.Object3D();
-    const track = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(TRACK_WIDTH, TRACK_WIDTH, 1),
-      new THREE.MeshLambertMaterial(),
-      Math.max(1, lengths.size),
-    );
-    track.count = lengths.size;
-    [...lengths.values()].forEach(({ lineId, a, b }, index) => {
-      const midpoint = between(a, b, 0.5);
-      placer.position.set(midpoint.x, midpoint.y, midpoint.z);
-      placer.scale.set(1, 1, Math.hypot(a.x - b.x, a.z - b.z));
-      placer.lookAt(b.x, b.y, b.z);
-      placer.updateMatrix();
-      track.setMatrixAt(index, placer.matrix);
-      track.setColorAt(index, new THREE.Color(lineColour(lineId)));
-    });
-    network.add(track);
-
-    // Where a line calls at a station, the Tube map's marker: a white disc
-    // with a black rim. A pole joins the markers of a station that several
-    // lines share.
-    const calls = new Map<string, Point[]>();
+    calls = new Map();
     for (const [key, point] of platforms) {
-      const stationId = key.slice(key.indexOf("/") + 1);
-      calls.set(stationId, [...(calls.get(stationId) ?? []), point]);
+      const [lineId, stationId] = key.split("/");
+      calls.set(stationId, [
+        ...(calls.get(stationId) ?? []),
+        { lineId, point },
+      ]);
     }
-    const discs = (radius: number, height: number, colour: string) => {
-      const mesh = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(radius, radius, height, 24),
-        new THREE.MeshLambertMaterial({ color: colour }),
-        Math.max(1, platforms.size),
+
+    const placer = new THREE.Object3D();
+    lineParts = new Map();
+    for (const lineId of new Set([...lengths.values()].map((l) => l.lineId))) {
+      const group = new THREE.Group();
+      group.visible = !hiddenLines.has(lineId);
+
+      const stretches = [...lengths.values()].filter(
+        (l) => l.lineId === lineId,
       );
-      mesh.count = platforms.size;
-      return mesh;
-    };
-    const rims = discs(STATION.radius, STATION.height, INK);
-    const faces = discs(
-      STATION.radius - STATION.rim,
-      STATION.height + 0.02,
-      "#ffffff",
-    );
-    stationMarkers = rims;
-    markerNames = [];
-    placer.rotation.set(0, 0, 0);
-    placer.scale.set(1, 1, 1);
-    for (const [stationId, points] of calls) {
-      for (const point of points) {
+      const track = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(TRACK_WIDTH, TRACK_WIDTH, 1),
+        new THREE.MeshLambertMaterial({ color: lineColour(lineId) }),
+        stretches.length,
+      );
+      stretches.forEach(({ a, b }, index) => {
+        const midpoint = between(a, b, 0.5);
+        placer.position.set(midpoint.x, midpoint.y, midpoint.z);
+        placer.scale.set(1, 1, Math.hypot(a.x - b.x, a.z - b.z));
+        placer.lookAt(b.x, b.y, b.z);
+        placer.updateMatrix();
+        track.setMatrixAt(index, placer.matrix);
+      });
+
+      // Where the line calls at a station, the Tube map's marker: a white
+      // disc with a black rim.
+      const stops = [...calls].flatMap(([stationId, there]) =>
+        there
+          .filter((call) => call.lineId === lineId)
+          .map(({ point }) => ({ stationId, point })),
+      );
+      const discs = (radius: number, height: number, colour: string) =>
+        new THREE.InstancedMesh(
+          new THREE.CylinderGeometry(radius, radius, height, 24),
+          new THREE.MeshLambertMaterial({ color: colour }),
+          Math.max(1, stops.length),
+        );
+      const rims = discs(STATION.radius, STATION.height, INK);
+      const faces = discs(
+        STATION.radius - STATION.rim,
+        STATION.height + 0.02,
+        "#ffffff",
+      );
+      rims.count = faces.count = stops.length;
+      placer.rotation.set(0, 0, 0);
+      placer.scale.set(1, 1, 1);
+      stops.forEach(({ point }, index) => {
         placer.position.set(point.x, point.y + TRACK_WIDTH / 2, point.z);
         placer.updateMatrix();
-        rims.setMatrixAt(markerNames.length, placer.matrix);
-        faces.setMatrixAt(markerNames.length, placer.matrix);
-        markerNames.push(stationNames.get(stationId) ?? stationId);
-      }
+        rims.setMatrixAt(index, placer.matrix);
+        faces.setMatrixAt(index, placer.matrix);
+      });
+
+      group.add(track, rims, faces);
+      network.add(group);
+      lineParts.set(lineId, {
+        group,
+        markers: rims,
+        stationIds: stops.map(({ stationId }) => stationId),
+      });
     }
 
-    const interchanges = [...calls.values()].filter((p) => p.length > 1);
-    const poles = new THREE.InstancedMesh(
+    poles = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.02, 0.02, 1, 8),
       new THREE.MeshLambertMaterial({ color: "#8f8d86" }),
-      Math.max(1, interchanges.length),
+      Math.max(1, calls.size),
     );
-    poles.count = interchanges.length;
-    interchanges.forEach((points, index) => {
-      const top = Math.max(...points.map((p) => p.y));
-      const bottom = Math.min(...points.map((p) => p.y));
-      placer.position.set(points[0].x, (top + bottom) / 2, points[0].z);
-      placer.scale.set(1, top - bottom, 1);
-      placer.updateMatrix();
-      poles.setMatrixAt(index, placer.matrix);
-    });
-    network.add(rims, faces, poles);
+    network.add(poles);
+    drawPoles();
 
     if (!framed && spots.size > 0) {
       frameMap([...spots.values()]);
@@ -236,9 +313,45 @@ export function createScene(
     for (const model of models.values()) brief(model, model.train);
   }
 
+  // A pole joins the markers of a station that several lines share, as far as
+  // those lines are showing.
+  function drawPoles() {
+    if (!poles) return;
+    const placer = new THREE.Object3D();
+    let count = 0;
+    for (const there of calls.values()) {
+      const heights = there
+        .filter((call) => !hiddenLines.has(call.lineId))
+        .map((call) => call.point.y);
+      if (heights.length < 2) continue;
+      const top = Math.max(...heights);
+      const bottom = Math.min(...heights);
+      placer.position.set(
+        there[0].point.x,
+        (top + bottom) / 2,
+        there[0].point.z,
+      );
+      placer.scale.set(1, top - bottom, 1);
+      placer.updateMatrix();
+      poles.setMatrixAt(count++, placer.matrix);
+    }
+    poles.count = count;
+    poles.instanceMatrix.needsUpdate = true;
+  }
+
+  function setHiddenLines(lineIds: ReadonlySet<string>) {
+    hiddenLines = lineIds;
+    for (const [lineId, { group }] of lineParts) {
+      group.visible = !hiddenLines.has(lineId);
+    }
+    drawPoles();
+  }
+
   // Points the camera at the whole map, from the south and well above. Only
-  // once: after that the view is the viewer's to move.
+  // once: after that the view is the viewer's to move, though a click on the
+  // background brings it back here.
   let framed = false;
+  const home = { position: new THREE.Vector3(), target: new THREE.Vector3() };
   function frameMap(spots: Spot[]) {
     const xs = spots.map((spot) => spot.x);
     const zs = spots.map((spot) => spot.z);
@@ -247,8 +360,10 @@ export function createScene(
       z: (Math.min(...zs) + Math.max(...zs)) / 2,
     };
     const width = Math.max(...xs) - Math.min(...xs);
-    controls.target.set(middle.x, -1, middle.z);
-    camera.position.set(middle.x, width * 0.7, middle.z + width * 0.5);
+    home.target.set(middle.x, -1, middle.z);
+    home.position.set(middle.x, width * 0.7, middle.z + width * 0.5);
+    controls.target.copy(home.target);
+    camera.position.copy(home.position);
   }
 
   // Takes in a train's latest row.
@@ -295,6 +410,7 @@ export function createScene(
           fraction: 0,
           shown: undefined,
           heading: 0,
+          facing: 0,
         };
         models.set(train.id, model);
       }
@@ -333,9 +449,144 @@ export function createScene(
     return between(from, to, fraction);
   }
 
+  // The camera is the viewer's to move, unless it is following a train or
+  // flying to a view: of a station, or the default one. What was picked stays
+  // picked, with its facts on show, until something else is.
+  type View = { position: THREE.Vector3; target: THREE.Vector3 };
+  let followingId: string | undefined;
+  let stationId: string | undefined;
+  let flight: View | undefined;
+  let factsSentAt = 0;
+
+  function follow(id: string) {
+    followingId = id;
+    stationId = undefined;
+    flight = undefined;
+    controls.enabled = false;
+    factsSentAt = 0; // Send the facts on the next frame.
+  }
+
+  // Flies in on a station from whichever side the camera is already on.
+  function visit(id: string) {
+    const there = (calls.get(id) ?? []).filter(
+      (call) => !hiddenLines.has(call.lineId),
+    );
+    if (there.length === 0) return;
+    const heights = there.map((call) => call.point.y);
+    const target = new THREE.Vector3(
+      there[0].point.x,
+      (Math.max(...heights) + Math.min(...heights)) / 2,
+      there[0].point.z,
+    );
+    const outwards = camera.position.clone().sub(target);
+    outwards.y = 0;
+    if (outwards.lengthSq() < 1e-9) outwards.set(0, 0, 1);
+    outwards.normalize().multiplyScalar(0.8).setY(0.6).normalize();
+
+    followingId = undefined;
+    stationId = id;
+    flight = {
+      position: target.clone().addScaledVector(outwards, STATION_VIEW_DISTANCE),
+      target,
+    };
+    controls.enabled = false;
+    factsSentAt = 0;
+  }
+
+  function goHome() {
+    if (followingId || stationId) onSelect(undefined);
+    followingId = undefined;
+    stationId = undefined;
+    flight = home;
+    controls.enabled = false;
+  }
+
+  function trainFacts({ train, stops }: Model, now: number): Facts {
+    return {
+      kind: "train",
+      lineId: train.lineId,
+      towards: train.towards,
+      vehicleId: train.vehicleId,
+      currentLocation: train.currentLocation,
+      platformName: train.platformName,
+      stops: stops
+        .filter((stop) => stop.arrivalMs > now)
+        .map((stop) => ({
+          name: stationNames.get(stop.stationId) ?? stop.stationId,
+          secondsAway: Math.round((stop.arrivalMs - now) / 1000),
+        })),
+    };
+  }
+
+  function stationFacts(id: string, now: number): Facts {
+    const arrivals = [...models.values()].flatMap(({ train, stops }) =>
+      stops
+        .filter((stop) => stop.stationId === id && stop.arrivalMs > now)
+        .map((stop) => ({
+          trainId: train.id,
+          lineId: train.lineId,
+          towards: train.towards,
+          secondsAway: Math.round((stop.arrivalMs - now) / 1000),
+        })),
+    );
+    return {
+      kind: "station",
+      name: stationNames.get(id) ?? id,
+      lineIds: (calls.get(id) ?? []).map((call) => call.lineId),
+      arrivals: arrivals.sort((a, b) => a.secondsAway - b.secondsAway),
+    };
+  }
+
+  // Slides the camera and what it looks at across the map together, in the
+  // directions of the keys held down, as the viewer sees them.
+  const held = new Set<string>();
+  const shift = new THREE.Vector3();
+  function slide(elapsed: number) {
+    let rightwards = 0;
+    let forwards = 0;
+    for (const key of held) {
+      rightwards += SLIDE_KEYS[key][0];
+      forwards += SLIDE_KEYS[key][1];
+    }
+    if (rightwards === 0 && forwards === 0) return;
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    // Looking straight down there is no forwards, so nothing to slide along.
+    if (forward.lengthSq() < 1e-9) return;
+    forward.normalize();
+    const reach =
+      camera.position.distanceTo(controls.target) * SLIDE_PER_SECOND * elapsed;
+    shift
+      .set(-forward.z * rightwards, 0, forward.x * rightwards)
+      .addScaledVector(forward, forwards)
+      .normalize()
+      .multiplyScalar(reach);
+    camera.position.add(shift);
+    controls.target.add(shift);
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (!(event.code in SLIDE_KEYS)) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    held.add(event.code);
+    // Taking the controls cuts a flight short.
+    if (flight) {
+      flight = undefined;
+      controls.enabled = true;
+    }
+  }
+  const onKeyUp = (event: KeyboardEvent) => held.delete(event.code);
+  const onBlur = () => held.clear();
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", onBlur);
+
   const placer = new THREE.Object3D();
   const colour = new THREE.Color();
   const goal = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const seat = new THREE.Vector3();
+  const sight = new THREE.Vector3();
   let lastFrame = performance.now();
 
   function frame() {
@@ -343,20 +594,39 @@ export function createScene(
     const elapsed = (performance.now() - lastFrame) / 1000;
     lastFrame = performance.now();
     const catchUp = 1 - Math.exp(-CATCH_UP_PER_SECOND * elapsed);
+    const swing = 1 - Math.exp(-TURN_PER_SECOND * elapsed);
 
     drawn = [];
+    let followed: Model | undefined;
     for (const model of models.values()) {
       if (drawn.length >= MAX_TRAINS) break;
-      const point = target(model, now);
-      if (!point) continue;
-      goal.set(point.x, point.y, point.z);
-      // A new train starts in place; after that it glides.
-      if (model.shown) model.shown.lerp(goal, catchUp);
-      else model.shown = goal.clone();
+      const point = hiddenLines.has(model.train.lineId)
+        ? undefined
+        : target(model, now);
+      if (!point) {
+        // When it is next drawn, it starts afresh.
+        model.shown = undefined;
+        continue;
+      }
+      // Leftwards of the way it is heading.
+      goal.set(
+        point.x + Math.cos(model.heading) * LANE,
+        point.y,
+        point.z - Math.sin(model.heading) * LANE,
+      );
+      // A new train starts in place; after that it glides and swings round.
+      if (model.shown) {
+        model.shown.lerp(goal, catchUp);
+        const by = turn(model.facing, model.heading);
+        model.facing += Math.abs(by) > REVERSAL ? by : by * swing;
+      } else {
+        model.shown = goal.clone();
+        model.facing = model.heading;
+      }
 
       placer.position.copy(model.shown);
       placer.position.y += TRACK_WIDTH / 2;
-      placer.rotation.set(0, model.heading, 0);
+      placer.rotation.set(0, model.facing, 0);
       placer.updateMatrix();
       livery.setMatrixAt(drawn.length, placer.matrix);
       stripes.setMatrixAt(drawn.length, placer.matrix);
@@ -365,6 +635,7 @@ export function createScene(
         colour.set(lineColour(model.train.lineId)),
       );
       drawn.push(model);
+      if (model.train.id === followingId) followed = model;
     }
     for (const mesh of [livery, stripes]) {
       mesh.count = drawn.length;
@@ -372,7 +643,45 @@ export function createScene(
     }
     if (stripes.instanceColor) stripes.instanceColor.needsUpdate = true;
 
-    controls.update();
+    // The followed train has left the map, or its line has been hidden.
+    if (followingId && !followed) goHome();
+
+    const ease = 1 - Math.exp(-CAMERA_EASE_PER_SECOND * elapsed);
+    if (followed?.shown) {
+      forward.set(Math.sin(followed.facing), 0, Math.cos(followed.facing));
+      seat
+        .copy(followed.shown)
+        .addScaledVector(forward, -FOLLOW.behind)
+        .add({
+          x: -forward.z * FOLLOW.aside,
+          y: FOLLOW.above,
+          z: forward.x * FOLLOW.aside,
+        });
+      sight.copy(followed.shown).addScaledVector(forward, FOLLOW.ahead);
+      camera.position.lerp(seat, ease);
+      controls.target.lerp(sight, ease);
+      camera.lookAt(controls.target);
+    } else if (flight) {
+      camera.position.lerp(flight.position, ease);
+      controls.target.lerp(flight.target, ease);
+      if (camera.position.distanceTo(flight.position) < 0.05) {
+        camera.position.copy(flight.position);
+        controls.target.copy(flight.target);
+        flight = undefined;
+        controls.enabled = true;
+      }
+      camera.lookAt(controls.target);
+    } else {
+      slide(elapsed);
+      controls.update();
+    }
+
+    if ((followed || stationId) && now - factsSentAt >= 1000) {
+      factsSentAt = now;
+      onSelect(
+        followed ? trainFacts(followed, now) : stationFacts(stationId!, now),
+      );
+    }
     renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(frame);
@@ -406,7 +715,8 @@ export function createScene(
     };
   }
 
-  function onPointerMove(event: PointerEvent) {
+  // What is under the pointer: a train, a station's id, or nothing.
+  function pick(event: PointerEvent): Model | string | undefined {
     const bounds = renderer.domElement.getBoundingClientRect();
     pointer.set(
       ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
@@ -416,32 +726,72 @@ export function createScene(
     // The trains have moved since the mesh last measured itself.
     livery.computeBoundingSphere();
 
-    const [hit] = raycaster.intersectObjects(
-      stationMarkers ? [livery, stationMarkers] : [livery],
+    const showing = [...lineParts.values()].filter(
+      ({ group }) => group.visible,
     );
-    let hover: Hover | undefined;
-    if (hit?.instanceId !== undefined) {
-      if (hit.object === livery) {
-        const model = drawn[hit.instanceId];
-        if (model) hover = describeTrain(model);
-      } else {
-        hover = { title: markerNames[hit.instanceId] ?? "", lines: [] };
-      }
-    }
+    const [hit] = raycaster.intersectObjects([
+      livery,
+      ...showing.map(({ markers }) => markers),
+    ]);
+    if (hit?.instanceId === undefined) return undefined;
+    if (hit.object === livery) return drawn[hit.instanceId];
+    return showing.find(({ markers }) => markers === hit.object)?.stationIds[
+      hit.instanceId
+    ];
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    const picked = pick(event);
+    const isTrain = typeof picked === "object";
+    renderer.domElement.style.cursor = picked ? "pointer" : "";
+    const hover = isTrain
+      ? describeTrain(picked)
+      : picked !== undefined
+        ? { title: stationNames.get(picked) ?? picked, lines: [] }
+        : undefined;
     onHover(hover, event.clientX, event.clientY);
   }
   const onPointerLeave = () => onHover(undefined, 0, 0);
+
+  // A click is a press and release in one place; anything else is a drag,
+  // which moves the camera. A click on a train follows it, a click on a
+  // station flies in on it, and a click anywhere else goes back to the
+  // default view.
+  let pressedAt: { x: number; y: number } | undefined;
+  function onPointerDown(event: PointerEvent) {
+    pressedAt =
+      event.button === 0 ? { x: event.clientX, y: event.clientY } : undefined;
+  }
+  function onPointerUp(event: PointerEvent) {
+    const press = pressedAt;
+    pressedAt = undefined;
+    if (!press) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4)
+      return;
+    const picked = pick(event);
+    if (typeof picked === "object") follow(picked.train.id);
+    else if (picked !== undefined) visit(picked);
+    else goHome();
+  }
   renderer.domElement.addEventListener("pointermove", onPointerMove);
   renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+  renderer.domElement.addEventListener("pointerdown", onPointerDown);
+  renderer.domElement.addEventListener("pointerup", onPointerUp);
 
   return {
     setNetwork,
     setTrains,
+    setHiddenLines,
     dispose() {
       renderer.setAnimationLoop(null);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
       controls.dispose();
       disposeOf(network);
       disposeOf(livery);

@@ -5,6 +5,7 @@ import {
   progress,
   project,
   runTimeSeconds,
+  turn,
   whereabouts,
 } from "./placement";
 
@@ -143,6 +144,27 @@ describe("whereabouts", () => {
         : order.indexOf(toId);
       expect(travelled).toBeGreaterThanOrEqual(last);
       last = travelled;
+    }
+  });
+});
+
+describe("turn", () => {
+  it("takes the short way round", () => {
+    expect(turn(0, Math.PI / 2)).toBeCloseTo(Math.PI / 2);
+    expect(turn(Math.PI / 2, 0)).toBeCloseTo(-Math.PI / 2);
+    // Across the join at due south, where headings flip from π to -π.
+    expect(turn(3, -3)).toBeCloseTo(2 * Math.PI - 6);
+    expect(turn(-3, 3)).toBeCloseTo(6 - 2 * Math.PI);
+  });
+
+  it("is never more than half a circle, and lands on the same heading", () => {
+    for (let from = -10; from <= 10; from += 0.37) {
+      for (let to = -10; to <= 10; to += 0.41) {
+        const by = turn(from, to);
+        expect(Math.abs(by)).toBeLessThanOrEqual(Math.PI);
+        expect(Math.sin(from + by)).toBeCloseTo(Math.sin(to));
+        expect(Math.cos(from + by)).toBeCloseTo(Math.cos(to));
+      }
     }
   });
 });

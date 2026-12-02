@@ -22,7 +22,10 @@ export const LINES: Line[] = [
   { id: "waterloo-city", name: "Waterloo & City", colour: "#95cdba" },
 ];
 
-const LEVEL_SPACING_KM = 0.18;
+// Enough for a model train, about 0.18 from the middle of its track to its
+// roof, to pass under the station markers of the line above with room to
+// spare.
+const LEVEL_SPACING_KM = 0.36;
 
 const levels = new Map(LINES.map((line, index) => [line.id, index]));
 const byId = new Map(LINES.map((line) => [line.id, line]));

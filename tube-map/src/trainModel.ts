@@ -1,5 +1,5 @@
-// A model tube train: three cars in something like the Underground's livery,
-// with white sides, a blue skirt, red doors and red cab ends.
+// A model tube train: a single car in something like the Underground's
+// livery, with white sides, a blue skirt, red doors and a red cab at each end.
 //
 // It comes as two shapes, because every train shares the livery but each has
 // a stripe along its roof in its line's colour, so that you can tell them
@@ -9,8 +9,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-const CARS = 3;
-const CAR = { length: 0.16, width: 0.11, gap: 0.02 };
+const CARS = 1;
+const CAR = { length: 0.2, width: 0.11, gap: 0.02 };
 
 const FLOOR = 0.025; // Top of the underframe, bottom of the body.
 const BODY_HEIGHT = 0.085;
