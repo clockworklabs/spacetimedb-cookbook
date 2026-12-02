@@ -153,6 +153,9 @@ function arrivesBefore(a: Prediction, b: Prediction): boolean {
   const difference =
     Date.parse(a.expectedArrival) - Date.parse(b.expectedArrival);
   if (difference !== 0) return difference < 0;
-  if (a.naptanId !== b.naptanId) return a.naptanId < b.naptanId;
-  return (a.platformName ?? "") < (b.platformName ?? "");
+  // Every field that ends up in the train row has to take part, or two
+  // predictions that tie on the rest would leave the row to chance.
+  const rest = (p: Prediction) =>
+    [p.naptanId, p.platformName, p.towards, p.currentLocation].join("\n");
+  return rest(a) < rest(b);
 }

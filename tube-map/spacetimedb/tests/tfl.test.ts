@@ -72,6 +72,7 @@ describe("trainsFromPredictions", () => {
           );
         },
       ),
+      { numRuns: 1000 },
     );
   });
 
