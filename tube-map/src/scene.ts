@@ -24,7 +24,7 @@ import { liveryGeometry, stripeGeometry } from "./trainModel";
 // of its underframe. A station's marker is wider still, so that it covers
 // the corner where two lengths of track meet.
 const TRACK = { width: 0.2, height: 0.09 };
-const STATION = { radius: 0.17, rim: 0.045, height: 0.06 };
+const STATION = { radius: 0.22, rim: 0.055, height: 0.06 };
 const MAX_TRAINS = 1000;
 
 const PAPER = "#f6f3ea";
