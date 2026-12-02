@@ -86,14 +86,15 @@ describe("whereabouts", () => {
     { stationId: "B", arrivalMs: 3 * minute },
     { stationId: "C", arrivalMs: 5 * minute },
   ];
+  const oneKm = () => 1;
 
   it("is nowhere without any stops", () => {
-    expect(whereabouts([], 0, "Z", 1)).toBeUndefined();
+    expect(whereabouts([], 0, "Z", oneKm)).toBeUndefined();
   });
 
   it("guesses at the first stretch from its length", () => {
     const run = runTimeSeconds(1) * 1000;
-    expect(whereabouts(stops, minute - run / 2, "Z", 1)).toEqual({
+    expect(whereabouts(stops, minute - run / 2, "Z", oneKm)).toEqual({
       fromId: "Z",
       toId: "A",
       fraction: expect.closeTo(0.5),
@@ -101,7 +102,7 @@ describe("whereabouts", () => {
   });
 
   it("puts a train from nowhere at its first stop", () => {
-    expect(whereabouts(stops, 0, undefined, 1)).toEqual({
+    expect(whereabouts(stops, 0, undefined, oneKm)).toEqual({
       fromId: undefined,
       toId: "A",
       fraction: 1,
@@ -110,23 +111,39 @@ describe("whereabouts", () => {
 
   it("carries on past a stop without being told", () => {
     // Just arrived at A: standing there, pointed at B.
-    expect(whereabouts(stops, minute + 1000, "Z", 1)).toEqual({
+    expect(whereabouts(stops, minute + 1000, "Z", oneKm)).toEqual({
       fromId: "A",
       toId: "B",
       fraction: 0,
     });
-    // Two minutes from A to B, the first 25 seconds standing.
+    // Two minutes from A to B, which a kilometre takes all of, so the run is
+    // squeezed to leave the first 25 seconds standing.
     const halfway = minute + 25_000 + (2 * minute - 25_000) / 2;
-    expect(whereabouts(stops, halfway, "Z", 1)).toEqual({
+    expect(whereabouts(stops, halfway, "Z", oneKm)).toEqual({
       fromId: "A",
       toId: "B",
       fraction: expect.closeTo(0.5),
     });
-    expect(whereabouts(stops, 4.9 * minute, "Z", 1)?.toId).toBe("C");
+    expect(whereabouts(stops, 4.9 * minute, "Z", oneKm)?.toId).toBe("C");
+  });
+
+  it("stands at the platform while there is time in hand", () => {
+    // Half a kilometre takes 75 seconds, so of the two minutes from A to B
+    // the first 45 seconds are spent at A.
+    const halfKm = () => 0.5;
+    expect(whereabouts(stops, minute + 44_000, "Z", halfKm)?.fraction).toBe(0);
+    expect(
+      whereabouts(stops, minute + 46_000, "Z", halfKm)?.fraction,
+    ).toBeGreaterThan(0);
+    expect(whereabouts(stops, 3 * minute - 37_500, "Z", halfKm)).toEqual({
+      fromId: "A",
+      toId: "B",
+      fraction: expect.closeTo(0.5),
+    });
   });
 
   it("waits at the last stop when the news runs out", () => {
-    expect(whereabouts(stops, 9 * minute, "Z", 1)).toEqual({
+    expect(whereabouts(stops, 9 * minute, "Z", oneKm)).toEqual({
       fromId: undefined,
       toId: "C",
       fraction: 1,
@@ -137,7 +154,7 @@ describe("whereabouts", () => {
     const order = ["Z", "A", "B", "C"];
     let last = -1;
     for (let now = 0; now < 6 * minute; now += 1000) {
-      const { fromId, toId, fraction } = whereabouts(stops, now, "Z", 1)!;
+      const { fromId, toId, fraction } = whereabouts(stops, now, "Z", oneKm)!;
       // Distance travelled, in stations.
       const travelled = fromId
         ? order.indexOf(fromId) + fraction

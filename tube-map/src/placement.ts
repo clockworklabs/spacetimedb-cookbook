@@ -79,21 +79,27 @@ export type Whereabouts = {
   fraction: number;
 };
 
-// The longest a train is taken to stand at a platform before setting off.
-const LONGEST_DWELL_MS = 25_000;
+// The least a train is taken to stand at a platform before setting off.
+const SHORTEST_DWELL_MS = 25_000;
 
-// Where a train is at `now`, given the stations ahead of it, soonest first.
+// Where a train is at `now`, given the stations ahead of it, soonest first,
+// and `kmBetween` to say how far apart two stations are.
 //
-// The first stretch is a guess: we know when it ends but not when it began,
-// so `firstRunKm`, the distance from `previousId`, stands in. Later stretches
-// are better, since TfL gives the arrival time at both ends. Those matter
-// because the stops only refresh every 30 seconds or so, and a train that
-// waited at each station for news would lurch forward when it came.
+// TfL says when a train arrives at each station but never when it leaves, so
+// departures are worked backwards: a train sets off just in time to make the
+// run at its usual pace, and stands at the platform until then. A train with
+// minutes in hand is therefore drawn waiting, as the real one is.
+//
+// On the first stretch that is all there is to go on. Later stretches also
+// have the arrival at the station behind, so there the run is squeezed if
+// need be to leave time to stand. Those matter because the stops only
+// refresh every 30 seconds or so, and a train that waited at each station
+// for news would lurch forward when it came.
 export function whereabouts(
   stops: readonly TimedStop[],
   now: number,
   previousId: string | undefined,
-  firstRunKm: number,
+  kmBetween: (fromId: string, toId: string) => number,
 ): Whereabouts | undefined {
   if (stops.length === 0) return undefined;
 
@@ -108,25 +114,27 @@ export function whereabouts(
   }
 
   const to = stops[next];
+  const msToArrival = to.arrivalMs - now;
   if (next === 0) {
     return {
       fromId: previousId,
       toId: to.stationId,
       fraction: previousId
-        ? progress((to.arrivalMs - now) / 1000, firstRunKm)
+        ? progress(msToArrival / 1000, kmBetween(previousId, to.stationId))
         : 1,
     };
   }
 
-  // Arrive at `from`, stand a while, then run to `to`.
   const from = stops[next - 1];
   const whole = to.arrivalMs - from.arrivalMs;
-  const dwell = Math.min(LONGEST_DWELL_MS, whole * 0.3);
-  const fraction = (now - from.arrivalMs - dwell) / (whole - dwell);
+  const run = Math.min(
+    runTimeSeconds(kmBetween(from.stationId, to.stationId)) * 1000,
+    whole - Math.min(SHORTEST_DWELL_MS, whole * 0.3),
+  );
   return {
     fromId: from.stationId,
     toId: to.stationId,
-    fraction: Math.min(1, Math.max(0, fraction)),
+    fraction: Math.min(1, Math.max(0, 1 - msToArrival / run)),
   };
 }
 

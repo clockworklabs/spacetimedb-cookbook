@@ -95,10 +95,8 @@ type Model = {
   train: Train;
   // The stops ahead that are on the map, soonest first.
   stops: TimedStop[];
-  // Where it is coming from on the way to the first of them, if we can tell,
-  // and how far that really is.
+  // Where it is coming from on the way to the first of them, if we can tell.
   previousId: string | undefined;
-  firstRunKm: number;
   lastHeadingForId: string | undefined;
   // The stretch it was last drawn on and how far along, so that revised
   // predictions slow it down rather than send it backwards.
@@ -388,10 +386,13 @@ export function createScene(
         incoming.get(`${train.lineId}/${first.stationId}`) ?? [],
         model.lastHeadingForId,
       );
-    const here = model.previousId && realPlaces.get(model.previousId);
-    const there = first && realPlaces.get(first.stationId);
-    model.firstRunKm =
-      here && there ? Math.hypot(here.x - there.x, here.z - there.z) : 1;
+  }
+
+  // How far apart two stations really are, whatever the map makes of them.
+  function kmBetween(fromId: string, toId: string): number {
+    const here = realPlaces.get(fromId);
+    const there = realPlaces.get(toId);
+    return here && there ? Math.hypot(here.x - there.x, here.z - there.z) : 1;
   }
 
   function setTrains(trains: readonly Train[]) {
@@ -404,7 +405,6 @@ export function createScene(
           train,
           stops: [],
           previousId: undefined,
-          firstRunKm: 1,
           lastHeadingForId: undefined,
           stretch: "",
           fraction: 0,
@@ -423,12 +423,7 @@ export function createScene(
 
   // Where a model should be right now, having turned it to face that way.
   function target(model: Model, now: number): Point | undefined {
-    const where = whereabouts(
-      model.stops,
-      now,
-      model.previousId,
-      model.firstRunKm,
-    );
+    const where = whereabouts(model.stops, now, model.previousId, kmBetween);
     if (!where) return undefined;
     const { lineId } = model.train;
     const to = platforms.get(`${lineId}/${where.toId}`);
