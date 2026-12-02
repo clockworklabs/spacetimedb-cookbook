@@ -295,8 +295,22 @@ export function createScene(
     }
 
     poles = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.02, 0.02, 1, 8),
-      new THREE.MeshLambertMaterial({ color: "#8f8d86" }),
+      new THREE.CylinderGeometry(
+        STATION.radius,
+        STATION.radius,
+        1,
+        24,
+        1,
+        true,
+      ),
+      // Glass, so that the trains passing through it still show.
+      new THREE.MeshBasicMaterial({
+        color: INK,
+        transparent: true,
+        opacity: 0.12,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
       Math.max(1, calls.size),
     );
     network.add(poles);
@@ -311,8 +325,8 @@ export function createScene(
     for (const model of models.values()) brief(model, model.train);
   }
 
-  // A pole joins the markers of a station that several lines share, as far as
-  // those lines are showing.
+  // A glass pillar joins the markers of a station that several lines share,
+  // as far as those lines are showing.
   function drawPoles() {
     if (!poles) return;
     const placer = new THREE.Object3D();
