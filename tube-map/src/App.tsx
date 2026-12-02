@@ -140,7 +140,7 @@ function App() {
             <dt>Train</dt>
             <dd>{selected.vehicleId}</dd>
             <dt>Last seen</dt>
-            <dd>{selected.currentLocation || "Not reported"}</dd>
+            <dd>{selected.lastSeen || "Not reported"}</dd>
             <dt>Destination</dt>
             <dd>{selected.towards || "Not reported"}</dd>
           </dl>

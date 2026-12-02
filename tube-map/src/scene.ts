@@ -123,7 +123,7 @@ export type Facts =
       lineId: string;
       towards: string;
       vehicleId: string;
-      currentLocation: string;
+      lastSeen: string;
       stops: { name: string; secondsAway: number }[];
     }
   | {
@@ -835,13 +835,25 @@ export function createScene(
     controls.enabled = false;
   }
 
-  function trainFacts({ train, stops }: Model, now: number): Facts {
+  // Where TfL last reported a train. Often it says only "At Platform",
+  // without saying whose; then the station is the one the train must be at
+  // to be heading for its next stop, if we have worked that out.
+  function lastSeen({ train, previousId }: Model): string {
+    const reported = train.currentLocation.trim();
+    const station = previousId && stationNames.get(previousId);
+    return /^at platform$/i.test(reported) && station
+      ? `${reported} (${station})`
+      : reported;
+  }
+
+  function trainFacts(model: Model, now: number): Facts {
+    const { train, stops } = model;
     return {
       kind: "train",
       lineId: train.lineId,
       towards: train.towards,
       vehicleId: train.vehicleId,
-      currentLocation: train.currentLocation,
+      lastSeen: lastSeen(model),
       stops: stops
         .filter((stop) => stop.arrivalMs > now)
         .map((stop) => ({
@@ -1078,11 +1090,12 @@ export function createScene(
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
 
-  function describeTrain({ train, stops }: Model): Hover {
+  function describeTrain(model: Model): Hover {
+    const { train, stops } = model;
     const now = Date.now();
     const next =
       stops.find((stop) => stop.arrivalMs > now) ?? stops[stops.length - 1];
-    const lines = [train.currentLocation || "Location not reported"];
+    const lines = [lastSeen(model) || "Location not reported"];
     if (next) {
       const name = stationNames.get(next.stationId) ?? "its next station";
       const seconds = Math.round((next.arrivalMs - now) / 1000);
