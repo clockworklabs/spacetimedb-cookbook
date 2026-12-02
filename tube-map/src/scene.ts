@@ -124,7 +124,6 @@ export type Facts =
       towards: string;
       vehicleId: string;
       currentLocation: string;
-      platformName: string;
       stops: { name: string; secondsAway: number }[];
     }
   | {
@@ -843,7 +842,6 @@ export function createScene(
       towards: train.towards,
       vehicleId: train.vehicleId,
       currentLocation: train.currentLocation,
-      platformName: train.platformName,
       stops: stops
         .filter((stop) => stop.arrivalMs > now)
         .map((stop) => ({

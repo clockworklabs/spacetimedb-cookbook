@@ -136,16 +136,13 @@ function App() {
             style={{ background: lineColour(selected.lineId) }}
           />
           <h2>{lineName(selected.lineId)} line</h2>
-          <div className="quiet">
-            to {selected.towards || "an unknown destination"}
-          </div>
           <dl>
             <dt>Train</dt>
             <dd>{selected.vehicleId}</dd>
-            <dt>Now</dt>
-            <dd>{selected.currentLocation || "Location not reported"}</dd>
-            <dt>Next platform</dt>
-            <dd>{selected.platformName || "Not reported"}</dd>
+            <dt>Last seen</dt>
+            <dd>{selected.currentLocation || "Not reported"}</dd>
+            <dt>Destination</dt>
+            <dd>{selected.towards || "Not reported"}</dd>
           </dl>
           <h3>Calling at</h3>
           {selected.stops.length === 0 && (
