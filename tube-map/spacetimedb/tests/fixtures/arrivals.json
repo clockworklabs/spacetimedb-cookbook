@@ -1,0 +1,479 @@
+[
+  {
+    "vehicleId": "055",
+    "naptanId": "940GZZLUSSQ",
+    "lineId": "district",
+    "platformName": "Westbound - Platform 1",
+    "currentLocation": "At St James's Park Platform 1",
+    "towards": "Olympia",
+    "expectedArrival": "2026-12-02T13:51:29Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUCST",
+    "lineId": "district",
+    "platformName": "Eastbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Tower Hill",
+    "expectedArrival": "2026-12-02T13:57:00Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUTWH",
+    "lineId": "district",
+    "platformName": "Westbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Check Front of Train",
+    "expectedArrival": "2026-12-02T14:00:59Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUBKF",
+    "lineId": "district",
+    "platformName": "Eastbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Tower Hill",
+    "expectedArrival": "2026-12-02T13:53:59Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUWSM",
+    "lineId": "district",
+    "platformName": "Eastbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Tower Hill",
+    "expectedArrival": "2026-12-02T13:49:29Z"
+  },
+  {
+    "vehicleId": "055",
+    "naptanId": "940GZZLUSKS",
+    "lineId": "district",
+    "platformName": "Westbound - Platform 1",
+    "currentLocation": "At St James's Park Platform 1",
+    "towards": "Olympia",
+    "expectedArrival": "2026-12-02T13:53:59Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUEMB",
+    "lineId": "district",
+    "platformName": "Eastbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Tower Hill",
+    "expectedArrival": "2026-12-02T13:51:00Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUTMP",
+    "lineId": "district",
+    "platformName": "Eastbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Tower Hill",
+    "expectedArrival": "2026-12-02T13:53:00Z"
+  },
+  {
+    "vehicleId": "055",
+    "naptanId": "940GZZLUGTR",
+    "lineId": "district",
+    "platformName": "Westbound - Platform 1",
+    "currentLocation": "At St James's Park Platform 1",
+    "towards": "Olympia",
+    "expectedArrival": "2026-12-02T13:54:59Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUMMT",
+    "lineId": "district",
+    "platformName": "Eastbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Tower Hill",
+    "expectedArrival": "2026-12-02T13:59:00Z"
+  },
+  {
+    "vehicleId": "055",
+    "naptanId": "940GZZLUVIC",
+    "lineId": "district",
+    "platformName": "Westbound - Platform 1",
+    "currentLocation": "At St James's Park Platform 1",
+    "towards": "Olympia",
+    "expectedArrival": "2026-12-02T13:49:29Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUMSH",
+    "lineId": "district",
+    "platformName": "Eastbound - Platform 3",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Tower Hill",
+    "expectedArrival": "2026-12-02T13:56:00Z"
+  },
+  {
+    "vehicleId": "055",
+    "naptanId": "940GZZLUSKS",
+    "lineId": "hammersmith-city",
+    "platformName": "Westbound - Platform 1",
+    "currentLocation": "At Tower Hill Platform 2",
+    "towards": "Check Front of Train",
+    "expectedArrival": "2026-12-02T13:52:24Z"
+  },
+  {
+    "vehicleId": "060",
+    "naptanId": "940GZZLUTWH",
+    "lineId": "hammersmith-city",
+    "platformName": "Westbound - Platform 2",
+    "currentLocation": "At St James's Park Platform 2",
+    "towards": "Check Front of Train",
+    "expectedArrival": "2026-12-02T14:01:01Z"
+  },
+  {
+    "vehicleId": "055",
+    "naptanId": "940GZZLUSSQ",
+    "lineId": "hammersmith-city",
+    "platformName": "Westbound - Platform 1",
+    "currentLocation": "At Tower Hill Platform 2",
+    "towards": "Check Front of Train",
+    "expectedArrival": "2026-12-02T13:50:24Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUWRR",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 3",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T13:51:59Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUBLR",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 1",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T14:06:59Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUSKW",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:14:59Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUBXN",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 2",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:15:59Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUOXC",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 6",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T13:50:29Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUFPK",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:56:00Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUBXN",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 1",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:16:59Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUKSX",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 3",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T13:55:00Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUPCO",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 2",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:09:59Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUTMH",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 1",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T14:04:59Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUEUS",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:59:00Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUPCO",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 2",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:11:59Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUEUS",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:01:00Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUVIC",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:08:00Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUWWL",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 2",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T14:10:00Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUHAI",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:56:00Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUGPK",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:06:59Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUVIC",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:09:59Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUTMH",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 2",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:50:00Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUSVS",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:52:00Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUSVS",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 3",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T14:02:59Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUSVS",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:50:00Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUEUS",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 4",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T13:52:59Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUFPK",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 2",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T13:59:00Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUVXL",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 2",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:11:59Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUOXC",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:04:59Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUWRR",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:01:00Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUFPK",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:54:00Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUKSX",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:59:59Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUHAI",
+    "lineId": "victoria",
+    "platformName": "Northbound - Platform 3",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T13:56:59Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUGPK",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:04:59Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUWRR",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:03:00Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUHAI",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:57:00Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUSKW",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:13:00Z"
+  },
+  {
+    "vehicleId": "216",
+    "naptanId": "940GZZLUVXL",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 2",
+    "currentLocation": "At Blackhorse Road",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:12:59Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUKSX",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 4",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T13:57:59Z"
+  },
+  {
+    "vehicleId": "215",
+    "naptanId": "940GZZLUOXC",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 5",
+    "currentLocation": "At Tottenham Hale",
+    "towards": "Brixton",
+    "expectedArrival": "2026-12-02T14:02:59Z"
+  },
+  {
+    "vehicleId": "214",
+    "naptanId": "940GZZLUWWL",
+    "lineId": "victoria",
+    "platformName": "Southbound - Platform 1",
+    "currentLocation": "At Green Park",
+    "towards": "Walthamstow Central",
+    "expectedArrival": "2026-12-02T14:09:59Z"
+  }
+]

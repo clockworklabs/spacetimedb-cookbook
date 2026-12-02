@@ -11,5 +11,8 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  name: __t.string(),
+  id: __t.u64().primaryKey(),
+  lineId: __t.string().name("line_id"),
+  fromStationId: __t.string().name("from_station_id"),
+  toStationId: __t.string().name("to_station_id"),
 });

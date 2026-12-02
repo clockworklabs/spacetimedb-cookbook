@@ -10,6 +10,9 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
+export default __t.row({
+  id: __t.string().primaryKey(),
   name: __t.string(),
-};
+  latitude: __t.f64(),
+  longitude: __t.f64(),
+});

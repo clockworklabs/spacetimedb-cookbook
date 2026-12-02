@@ -10,7 +10,36 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export const Person = __t.object("Person", {
+export const Station = __t.object("Station", {
+  id: __t.string(),
   name: __t.string(),
+  latitude: __t.f64(),
+  longitude: __t.f64(),
 });
-export type Person = __Infer<typeof Person>;
+export type Station = __Infer<typeof Station>;
+
+export const TflPollTimer = __t.object("TflPollTimer", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type TflPollTimer = __Infer<typeof TflPollTimer>;
+
+export const TrackSegment = __t.object("TrackSegment", {
+  id: __t.u64(),
+  lineId: __t.string(),
+  fromStationId: __t.string(),
+  toStationId: __t.string(),
+});
+export type TrackSegment = __Infer<typeof TrackSegment>;
+
+export const Train = __t.object("Train", {
+  id: __t.string(),
+  lineId: __t.string(),
+  vehicleId: __t.string(),
+  nextStationId: __t.string(),
+  expectedArrival: __t.timestamp(),
+  platformName: __t.string(),
+  currentLocation: __t.string(),
+  towards: __t.string(),
+});
+export type Train = __Infer<typeof Train>;
