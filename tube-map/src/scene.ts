@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Selection } from "./bookmark";
 import { idealise, type Spot } from "./layout";
-import { lineColour, lineDepth, lineName } from "./lines";
+import { LINES, lineColour, lineDepth, lineName } from "./lines";
 import type { Station, TrackSegment, Train } from "./module_bindings/types";
 import {
   between,
@@ -58,6 +58,18 @@ const NEARLY_THERE_MS = 3 * 60_000;
 // still be believed to have set off from there.
 const REACH_SLACK_SECONDS = 120;
 
+// A moving train leaves a streak behind it as long as the ground it covered
+// in the last `seconds`, up to `longest`. At real speeds on a map this size
+// a train creeps, and the streak is what shows at a glance that it is moving.
+const TRAIL = { seconds: 30, longest: 1.4, width: 0.07 };
+// Speeds are capped at about three times a train's usual pace, and smoothed,
+// so that a model catching up with fresh predictions doesn't flare.
+const FASTEST = 0.1;
+const SPEED_EASE_PER_SECOND = 1.5;
+
+// A ring spreads from a station's marker whenever a train arrives or leaves.
+const PULSE = { ms: 1800, reach: 3.2, most: 400 };
+
 // How quickly a model swings round to a new heading. A turn of more than
 // `REVERSAL` is a train setting off back the way it came, which real trains
 // do without turning round, so the model doesn't either.
@@ -93,6 +105,9 @@ const PILLAR_RADIUS = 0.02;
 const HOME_LINE_ID = "circle";
 const HOME_MARGIN = 1.15;
 const HOME_DIRECTION = new THREE.Vector3(0, 0.7, 0.5).normalize();
+
+// Which way the sun is: up, to the west and a little to the south.
+const SUNWARDS = new THREE.Vector3(-0.45, 1, 0.35).normalize();
 
 const STATION_VIEW_DISTANCE = 4.5;
 
@@ -149,6 +164,10 @@ type Model = {
   shown: THREE.Vector3 | undefined;
   heading: number;
   facing: number;
+  // Where it was last meant to be, and from that how fast it is going, in
+  // the scene's units a second.
+  aimedAt: THREE.Vector3 | undefined;
+  speed: number;
 };
 
 export type Scene = {
@@ -175,10 +194,47 @@ export function createScene(
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PAPER);
-  scene.add(new THREE.AmbientLight("#ffffff", 2.2));
-  const sun = new THREE.DirectionalLight("#ffffff", 1.6);
-  sun.position.set(-4, 10, 6);
-  scene.add(sun);
+  // Light from all round, a little warmer from above than from the paper
+  // below, and a sun over the viewer's left shoulder that casts shadows: each
+  // line's onto the lines beneath it, and everything's onto the paper, which
+  // is what shows how the levels are stacked.
+  scene.add(new THREE.HemisphereLight("#ffffff", "#cfc8b4", 2.0));
+  const sun = new THREE.DirectionalLight("#fff6e6", 1.7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  scene.add(sun, sun.target);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  // The paper itself: nothing but the shadows that fall on it.
+  const paper = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.ShadowMaterial({ color: "#3a3320", opacity: 0.15 }),
+  );
+  paper.scale.set(2000, 1, 2000);
+  paper.position.y = -(LINES.length * lineDepth(LINES[1].id) + 0.3);
+  paper.receiveShadow = true;
+  scene.add(paper);
+
+  // The shadows are only worked out around what is being looked at, and more
+  // finely the closer the camera is.
+  function aimSun() {
+    const reach = THREE.MathUtils.clamp(
+      camera.position.distanceTo(controls.target) * 0.9,
+      6,
+      90,
+    );
+    sun.target.position.copy(controls.target);
+    sun.position.copy(controls.target).addScaledVector(SUNWARDS, 150);
+    const shade = sun.shadow.camera;
+    shade.left = shade.bottom = -reach;
+    shade.right = shade.top = reach;
+    shade.near = 1;
+    shade.far = 300;
+    shade.updateProjectionMatrix();
+  }
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 600);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -222,8 +278,96 @@ export function createScene(
   for (const mesh of [livery, stripes]) {
     mesh.count = 0;
     mesh.frustumCulled = false;
+    mesh.castShadow = true;
     scene.add(mesh);
   }
+
+  // The streak behind each moving train: a strip lying on the track, solid
+  // at the train and fading away behind it.
+  const trailShape = new THREE.PlaneGeometry(1, 1)
+    .rotateX(-Math.PI / 2)
+    .translate(0, 0, -0.5);
+  const trailPositions = trailShape.getAttribute("position");
+  trailShape.setAttribute(
+    "color",
+    new THREE.Float32BufferAttribute(
+      Array.from({ length: trailPositions.count }, (_, corner) => [
+        1,
+        1,
+        1,
+        trailPositions.getZ(corner) > -0.5 ? 0.9 : 0,
+      ]).flat(),
+      4,
+    ),
+  );
+  const trails = new THREE.InstancedMesh(
+    trailShape,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+    }),
+    MAX_TRAINS,
+  );
+  trails.count = 0;
+  trails.frustumCulled = false;
+  scene.add(trails);
+
+  // The rings spreading from stations. Each fades as it grows, which takes a
+  // number per ring that three.js has no place for, so the material is
+  // taught to read one.
+  const fades = new THREE.InstancedBufferAttribute(
+    new Float32Array(PULSE.most),
+    1,
+  );
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  ringMaterial.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute float fade;\nvarying float vFade;",
+      )
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvFade = fade;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vFade;")
+      .replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\ndiffuseColor.a *= vFade;",
+      );
+  };
+  const rings = new THREE.InstancedMesh(
+    new THREE.RingGeometry(0.86, 1, 48)
+      .rotateX(-Math.PI / 2)
+      .setAttribute("fade", fades),
+    ringMaterial,
+    PULSE.most,
+  );
+  rings.count = 0;
+  rings.frustumCulled = false;
+  scene.add(rings);
+  let pulses: { at: Point; colour: string; bornMs: number }[] = [];
+
+  function pulse(lineId: string, stationId: string, now: number) {
+    const at = platforms.get(`${lineId}/${stationId}`);
+    if (!at || pulses.length >= PULSE.most) return;
+    pulses.push({ at, colour: lineColour(lineId), bornMs: now });
+  }
+
+  // On a pale line a white streak wouldn't show, nor a dark one on a dark.
+  const trailColours = new Map(
+    LINES.map((line) => {
+      const { r, g, b } = new THREE.Color(line.colour);
+      const pale = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35;
+      return [line.id, new THREE.Color(pale ? INK : "#ffffff")];
+    }),
+  );
   const models = new Map<string, Model>();
   let drawn: Model[] = [];
 
@@ -347,6 +491,10 @@ export function createScene(
         faces.setMatrixAt(index, placer.matrix);
       });
 
+      for (const mesh of [track, rims, faces]) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
       group.add(track, rims, faces);
       network.add(group);
       lineParts.set(lineId, {
@@ -517,6 +665,8 @@ export function createScene(
           shown: undefined,
           heading: 0,
           facing: 0,
+          aimedAt: undefined,
+          speed: 0,
         };
         models.set(train.id, model);
       }
@@ -555,6 +705,13 @@ export function createScene(
       stretch === model.stretch
         ? Math.max(model.fraction, where.fraction)
         : where.fraction;
+    // Reaching the end of the stretch it was on, or pulling away from the
+    // start of this one, is an arrival or a departure.
+    const arrived =
+      stretch !== model.stretch && model.stretch.endsWith(`/${where.fromId}`);
+    const departed =
+      stretch === model.stretch && model.fraction === 0 && fraction > 0;
+    if (arrived || departed) pulse(lineId, where.fromId!, now);
     model.stretch = stretch;
     model.fraction = fraction;
     if (from.x !== to.x || from.z !== to.z) {
@@ -762,6 +919,7 @@ export function createScene(
     lastFrame = performance.now();
     const catchUp = 1 - Math.exp(-CATCH_UP_PER_SECOND * elapsed);
     const swing = 1 - Math.exp(-TURN_PER_SECOND * elapsed);
+    const quicken = 1 - Math.exp(-SPEED_EASE_PER_SECOND * elapsed);
 
     drawn = [];
     let followed: Model | undefined;
@@ -772,6 +930,8 @@ export function createScene(
       if (!point) {
         // When it is next drawn, it starts afresh.
         model.shown = undefined;
+        model.aimedAt = undefined;
+        model.speed = 0;
         continue;
       }
       // Leftwards of the way it is heading.
@@ -780,6 +940,15 @@ export function createScene(
         point.y,
         point.z - Math.sin(model.heading) * LANE,
       );
+      const pace = model.aimedAt
+        ? Math.min(
+            FASTEST,
+            model.aimedAt.distanceTo(goal) / Math.max(elapsed, 1e-3),
+          )
+        : 0;
+      model.speed += (pace - model.speed) * quicken;
+      model.aimedAt = (model.aimedAt ?? new THREE.Vector3()).copy(goal);
+
       // A new train starts in place; after that it glides and swings round.
       if (model.shown) {
         model.shown.lerp(goal, catchUp);
@@ -796,6 +965,21 @@ export function createScene(
       placer.updateMatrix();
       livery.setMatrixAt(drawn.length, placer.matrix);
       stripes.setMatrixAt(drawn.length, placer.matrix);
+
+      placer.position.y += 0.014;
+      placer.scale.set(
+        TRAIL.width,
+        1,
+        Math.min(TRAIL.longest, model.speed * TRAIL.seconds),
+      );
+      placer.updateMatrix();
+      placer.scale.set(1, 1, 1);
+      trails.setMatrixAt(drawn.length, placer.matrix);
+      trails.setColorAt(
+        drawn.length,
+        trailColours.get(model.train.lineId) ?? colour.set(INK),
+      );
+
       stripes.setColorAt(
         drawn.length,
         colour.set(lineColour(model.train.lineId)),
@@ -803,11 +987,30 @@ export function createScene(
       drawn.push(model);
       if (model.train.id === followingId) followed = model;
     }
-    for (const mesh of [livery, stripes]) {
+    for (const mesh of [livery, stripes, trails]) {
       mesh.count = drawn.length;
       mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    if (stripes.instanceColor) stripes.instanceColor.needsUpdate = true;
+
+    pulses = pulses.filter(({ bornMs }) => now - bornMs < PULSE.ms);
+    pulses.forEach(({ at, colour: ringColour, bornMs }, index) => {
+      const age = (now - bornMs) / PULSE.ms;
+      const radius =
+        STATION.radius * (1 + (PULSE.reach - 1) * (1 - (1 - age) ** 2));
+      placer.position.set(at.x, at.y + TRACK.height / 2 + 0.016, at.z);
+      placer.rotation.set(0, 0, 0);
+      placer.scale.set(radius, 1, radius);
+      placer.updateMatrix();
+      placer.scale.set(1, 1, 1);
+      rings.setMatrixAt(index, placer.matrix);
+      rings.setColorAt(index, colour.set(ringColour));
+      fades.setX(index, 0.85 * (1 - age) ** 1.5);
+    });
+    rings.count = pulses.length;
+    rings.instanceMatrix.needsUpdate = true;
+    if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
+    fades.needsUpdate = true;
 
     // The followed train has left the map, or its line has been hidden.
     if (followingId && !followed) goHome();
@@ -848,6 +1051,7 @@ export function createScene(
         followed ? trainFacts(followed, now) : stationFacts(stationId!, now),
       );
     }
+    aimSun();
     renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(frame);
@@ -974,6 +1178,9 @@ export function createScene(
       disposeOf(network);
       disposeOf(livery);
       disposeOf(stripes);
+      disposeOf(trails);
+      disposeOf(rings);
+      disposeOf(paper);
       renderer.dispose();
       renderer.domElement.remove();
     },
