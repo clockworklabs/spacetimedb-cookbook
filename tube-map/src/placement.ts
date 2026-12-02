@@ -31,27 +31,42 @@ export function normaliseName(name: string): string {
 
 type NamedStation = { id: string; name: string };
 
-// Which station a train is coming from, out of the stations with track
-// leading to the one it's heading for. TfL doesn't say, so this takes hints:
-//
-// 1. The location text usually names it: "Between Stockwell and Vauxhall",
-//    "Left Pimlico", "At Green Park Platform 3".
-// 2. Failing that, a terminus has only one way in.
-// 3. Failing that, it's wherever the train was last heading, if we saw.
-export function previousStationId(
+// The station that a train's location text names, out of those given:
+// "Between Stockwell and Vauxhall", "Left Pimlico", "At Green Park Platform 3".
+export function namedStationId(
   currentLocation: string,
-  incoming: NamedStation[],
-  lastHeadingForId?: string,
+  stations: readonly NamedStation[],
 ): string | undefined {
   const location = normaliseName(currentLocation);
-  const named = incoming
+  const named = stations
     .map((station) => ({ id: station.id, name: normaliseName(station.name) }))
     .filter(({ name }) => name && location.includes(name))
     // "Between Acton Town and South Ealing" names South Ealing and Ealing.
     .sort((a, b) => b.name.length - a.name.length);
-  if (named.length > 0) return named[0].id;
+  return named[0]?.id;
+}
 
-  if (incoming.length === 1) return incoming[0].id;
+// Which station a train is coming from, out of the stations with track
+// leading to the one it's heading for. TfL doesn't say, so this takes hints:
+//
+// 1. The location text usually names it.
+// 2. Failing that, a terminus has only one way in. But that is only where
+//    the train must come from eventually: one due at the terminus in half an
+//    hour is nowhere near yet. So the guess has to pass `withinReach`, which
+//    says whether the train could be on the stretch from that station now.
+// 3. Failing that, it's wherever the train was last heading, if we saw.
+export function previousStationId(
+  currentLocation: string,
+  incoming: readonly NamedStation[],
+  lastHeadingForId?: string,
+  withinReach: (stationId: string) => boolean = () => true,
+): string | undefined {
+  const named = namedStationId(currentLocation, incoming);
+  if (named) return named;
+
+  if (incoming.length === 1 && withinReach(incoming[0].id)) {
+    return incoming[0].id;
+  }
 
   return incoming.find((station) => station.id === lastHeadingForId)?.id;
 }
@@ -144,6 +159,29 @@ export function whereabouts(
 export function turn(from: number, to: number): number {
   const circle = 2 * Math.PI;
   return ((((to - from + Math.PI) % circle) + circle) % circle) - Math.PI;
+}
+
+// Trains on one stretch of track, given as how far along it each is, moved
+// apart until no two are closer than `gap`. The order they were in is kept,
+// and so are the positions they were given.
+//
+// A train too close behind another drops back, as it would on the real
+// line. If that leaves no room behind (the queue reaches back to the start of
+// the stretch) the ones in front move up instead. With more trains than the
+// stretch can hold, the front of the queue bunches up at the end.
+export function spaced(fractions: readonly number[], gap: number): number[] {
+  const order = fractions
+    .map((_, index) => index)
+    .sort((a, b) => fractions[b] - fractions[a]); // Leader first.
+  const result = [...fractions];
+  for (let i = 1; i < order.length; i++) {
+    result[order[i]] = Math.min(result[order[i]], result[order[i - 1]] - gap);
+  }
+  for (let i = order.length - 1; i >= 0; i--) {
+    const behind = i + 1 < order.length ? result[order[i + 1]] + gap : 0;
+    result[order[i]] = Math.min(1, Math.max(result[order[i]], behind));
+  }
+  return result;
 }
 
 export function between(from: Point, to: Point, fraction: number): Point {

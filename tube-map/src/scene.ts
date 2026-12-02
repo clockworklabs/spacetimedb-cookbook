@@ -9,8 +9,11 @@ import { lineColour, lineDepth, lineName } from "./lines";
 import type { Station, TrackSegment, Train } from "./module_bindings/types";
 import {
   between,
+  namedStationId,
   previousStationId,
   project,
+  runTimeSeconds,
+  spaced,
   turn,
   whereabouts,
   type Point,
@@ -38,6 +41,17 @@ const CATCH_UP_PER_SECOND = 2;
 // that two passing in opposite directions go side by side and not through
 // each other.
 const LANE = 0.07;
+
+// The least room between the middles of two trains following each other: a
+// train's length and a little over.
+const HEADWAY = 0.22;
+
+// A train with no known station behind it is drawn at the one ahead, if it
+// is due there within this long. Any further off and that would be a fib.
+const NEARLY_THERE_MS = 3 * 60_000;
+// How much longer than the usual run a train may take from a station and
+// still be believed to have set off from there.
+const REACH_SLACK_SECONDS = 120;
 
 // How quickly a model swings round to a new heading. A turn of more than
 // `REVERSAL` is a train setting off back the way it came, which real trains
@@ -109,6 +123,9 @@ type Model = {
   stops: TimedStop[];
   // Where it is coming from on the way to the first of them, if we can tell.
   previousId: string | undefined;
+  // Failing that, a station on its line that its location names, where it
+  // can at least be drawn waiting.
+  elsewhereId: string | undefined;
   lastHeadingForId: string | undefined;
   // The stretch it was last drawn on and how far along, so that revised
   // predictions slow it down rather than send it backwards.
@@ -177,6 +194,8 @@ export function createScene(
   let platforms = new Map<string, Point>();
   // "<lineId>/<stationId>" to the stations with track leading there.
   let incoming = new Map<string, Station[]>();
+  // Line id to the stations it calls at.
+  let lineStations = new Map<string, Station[]>();
 
   const livery = new THREE.InstancedMesh(
     liveryGeometry(),
@@ -241,8 +260,16 @@ export function createScene(
     }
 
     calls = new Map();
+    lineStations = new Map();
     for (const [key, point] of platforms) {
       const [lineId, stationId] = key.split("/");
+      const station = stationsById.get(stationId);
+      if (station) {
+        lineStations.set(lineId, [
+          ...(lineStations.get(lineId) ?? []),
+          station,
+        ]);
+      }
       calls.set(stationId, [
         ...(calls.get(stationId) ?? []),
         { lineId, point },
@@ -409,13 +436,27 @@ export function createScene(
       }));
 
     const [first] = model.stops;
+    const secondsAway = first ? (first.arrivalMs - Date.now()) / 1000 : 0;
     model.previousId =
       first &&
       previousStationId(
         train.currentLocation,
         incoming.get(`${train.lineId}/${first.stationId}`) ?? [],
         model.lastHeadingForId,
+        (stationId) =>
+          secondsAway <=
+          runTimeSeconds(kmBetween(stationId, first.stationId)) +
+            REACH_SLACK_SECONDS,
       );
+    model.elsewhereId =
+      first && !model.previousId
+        ? namedStationId(
+            train.currentLocation,
+            (lineStations.get(train.lineId) ?? []).filter(
+              (station) => station.id !== first.stationId,
+            ),
+          )
+        : undefined;
   }
 
   // How far apart two stations really are, whatever the map makes of them.
@@ -435,6 +476,7 @@ export function createScene(
           train,
           stops: [],
           previousId: undefined,
+          elsewhereId: undefined,
           lastHeadingForId: undefined,
           stretch: "",
           fraction: 0,
@@ -452,15 +494,27 @@ export function createScene(
     seek();
   }
 
-  // Where a model should be right now, having turned it to face that way.
-  function target(model: Model, now: number): Point | undefined {
+  // Where a model should be right now: at a spot, or some way along a
+  // stretch of track, in which case it is turned to face along it.
+  type OnTrack = { from: Point; to: Point; stretch: string; fraction: number };
+  type Place = { point: Point } | OnTrack;
+
+  function place(model: Model, now: number): Place | undefined {
     const where = whereabouts(model.stops, now, model.previousId, kmBetween);
     if (!where) return undefined;
     const { lineId } = model.train;
     const to = platforms.get(`${lineId}/${where.toId}`);
     const from = where.fromId && platforms.get(`${lineId}/${where.fromId}`);
     if (!to) return undefined;
-    if (!from) return to;
+    if (!from) {
+      // With stops still to come, it is on its way from we know not where.
+      const msAway = model.stops[0].arrivalMs - now;
+      if (msAway <= 0) return { point: to };
+      const elsewhere =
+        model.elsewhereId && platforms.get(`${lineId}/${model.elsewhereId}`);
+      if (elsewhere) return { point: elsewhere };
+      return msAway <= NEARLY_THERE_MS ? { point: to } : undefined;
+    }
 
     const stretch = `${where.fromId}/${where.toId}`;
     const fraction =
@@ -472,7 +526,41 @@ export function createScene(
     if (from.x !== to.x || from.z !== to.z) {
       model.heading = Math.atan2(to.x - from.x, to.z - from.z);
     }
-    return between(from, to, fraction);
+    return { from, to, stretch: `${lineId}/${stretch}`, fraction };
+  }
+
+  // Every model's place, with the trains that share a stretch of track moved
+  // apart so that none is drawn inside another. The predictions put them
+  // there: two trains a kilometre apart on a long run that the map draws
+  // short, or a train held behind another and given the same arrival time.
+  function places(now: number): Map<Model, Point> {
+    const points = new Map<Model, Point>();
+    const queues = new Map<string, { model: Model; place: OnTrack }[]>();
+    for (const model of models.values()) {
+      if (hiddenLines.has(model.train.lineId)) continue;
+      const found = place(model, now);
+      if (!found) continue;
+      if ("point" in found) points.set(model, found.point);
+      else {
+        queues.set(found.stretch, [
+          ...(queues.get(found.stretch) ?? []),
+          { model, place: found },
+        ]);
+      }
+    }
+    for (const queue of queues.values()) {
+      const { from, to } = queue[0].place;
+      const length = Math.hypot(to.x - from.x, to.z - from.z);
+      const fractions = queue.map(({ place }) => place.fraction);
+      const apart =
+        queue.length > 1 && length > 0
+          ? spaced(fractions, HEADWAY / length)
+          : fractions;
+      queue.forEach(({ model }, index) =>
+        points.set(model, between(from, to, apart[index])),
+      );
+    }
+    return points;
   }
 
   // The camera is the viewer's to move, unless it is following a train or
@@ -643,11 +731,10 @@ export function createScene(
 
     drawn = [];
     let followed: Model | undefined;
+    const points = places(now);
     for (const model of models.values()) {
       if (drawn.length >= MAX_TRAINS) break;
-      const point = hiddenLines.has(model.train.lineId)
-        ? undefined
-        : target(model, now);
+      const point = points.get(model);
       if (!point) {
         // When it is next drawn, it starts afresh.
         model.shown = undefined;

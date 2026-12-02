@@ -5,6 +5,7 @@ import {
   progress,
   project,
   runTimeSeconds,
+  spaced,
   turn,
   whereabouts,
 } from "./placement";
@@ -42,6 +43,29 @@ describe("previousStationId", () => {
 
   it("knows a terminus has one way in", () => {
     expect(previousStationId("", [stockwell])).toBe("STK");
+  });
+
+  it("doubts the way in to a terminus for a train that is nowhere near", () => {
+    expect(
+      previousStationId(
+        "Left Stepney Green",
+        [stockwell],
+        undefined,
+        () => false,
+      ),
+    ).toBeUndefined();
+    expect(
+      previousStationId(
+        "Left Stepney Green",
+        [stockwell],
+        undefined,
+        () => true,
+      ),
+    ).toBe("STK");
+    // Being told is still good enough.
+    expect(
+      previousStationId("Left Stockwell", [stockwell], undefined, () => false),
+    ).toBe("STK");
   });
 
   it("falls back on where the train was last heading", () => {
@@ -181,6 +205,60 @@ describe("turn", () => {
         expect(Math.abs(by)).toBeLessThanOrEqual(Math.PI);
         expect(Math.sin(from + by)).toBeCloseTo(Math.sin(to));
         expect(Math.cos(from + by)).toBeCloseTo(Math.cos(to));
+      }
+    }
+  });
+});
+
+describe("spaced", () => {
+  it("leaves trains alone that are far enough apart", () => {
+    expect(spaced([0.1, 0.9, 0.5], 0.2)).toEqual([0.1, 0.9, 0.5]);
+    expect(spaced([], 0.2)).toEqual([]);
+  });
+
+  it("drops the train behind back", () => {
+    const [behind, ahead] = spaced([0.5, 0.55], 0.2);
+    expect(ahead).toBe(0.55);
+    expect(behind).toBeCloseTo(0.35);
+  });
+
+  it("moves the train ahead up when there is no room behind", () => {
+    const [behind, ahead] = spaced([0, 0.05], 0.2);
+    expect(behind).toBe(0);
+    expect(ahead).toBeCloseTo(0.2);
+  });
+
+  it("parts trains at the very same spot", () => {
+    const result = spaced([0.5, 0.5, 0.5], 0.1).sort();
+    expect(result[1] - result[0]).toBeCloseTo(0.1);
+    expect(result[2] - result[1]).toBeCloseTo(0.1);
+  });
+
+  // A stream of made-up stretches: a few trains each, anywhere along it.
+  it("keeps every train on the stretch, in order, and apart if they fit", () => {
+    let seed = 12345;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let run = 0; run < 2000; run++) {
+      const fractions = Array.from(
+        { length: 1 + Math.floor(random() * 6) },
+        random,
+      );
+      const gap = random() * 0.4;
+      const result = spaced(fractions, gap);
+
+      for (const fraction of result) {
+        expect(fraction).toBeGreaterThanOrEqual(0);
+        expect(fraction).toBeLessThanOrEqual(1);
+      }
+      for (let i = 0; i < fractions.length; i++) {
+        for (let j = 0; j < fractions.length; j++) {
+          if (fractions[i] < fractions[j]) {
+            expect(result[i]).toBeLessThanOrEqual(result[j]);
+            if ((fractions.length - 1) * gap <= 1) {
+              expect(result[j] - result[i]).toBeGreaterThanOrEqual(gap - 1e-9);
+            }
+          }
+        }
       }
     }
   });
