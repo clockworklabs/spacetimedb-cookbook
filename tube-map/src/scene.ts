@@ -24,7 +24,11 @@ import { liveryGeometry, stripeGeometry } from "./trainModel";
 // How far apart neighbouring stations are drawn, give or take. Trains run in
 // real time, so the further apart the stations are compared with the size of
 // a train, the faster the trains appear to go.
-const STATION_SPACING = 2;
+//
+// This is roughly to scale. The model is one carriage, 0.17 long where a real
+// one is about 17 metres, and stations on the Underground are about a
+// kilometre apart: sixty carriage-lengths, or 10 here.
+const STATION_SPACING = 10;
 
 // Sizes, in the scene's units.
 // The track is just wide enough to reach under the outer wheels of a train
@@ -61,10 +65,10 @@ const REACH_SLACK_SECONDS = 120;
 // A moving train leaves a streak behind it as long as the ground it covered
 // in the last `seconds`, up to `longest`. At real speeds on a map this size
 // a train creeps, and the streak is what shows at a glance that it is moving.
-const TRAIL = { seconds: 30, longest: 1.4, width: 0.07 };
+const TRAIL = { seconds: 30, longest: 0.7 * STATION_SPACING, width: 0.07 };
 // Speeds are capped at about three times a train's usual pace, and smoothed,
 // so that a model catching up with fresh predictions doesn't flare.
-const FASTEST = 0.1;
+const FASTEST = 0.05 * STATION_SPACING;
 const SPEED_EASE_PER_SECOND = 1.5;
 
 // A ring spreads from a station's marker whenever a train arrives or leaves.
@@ -188,7 +192,12 @@ export function createScene(
   container: HTMLElement,
   { onHover, onSelect, onPick }: Listeners,
 ): Scene {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    // The map is hundreds of units across and its details are hundredths of
+    // one apart, which is more than an ordinary depth buffer can tell apart.
+    logarithmicDepthBuffer: true,
+  });
   renderer.setPixelRatio(window.devicePixelRatio);
   container.appendChild(renderer.domElement);
 
@@ -213,7 +222,7 @@ export function createScene(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.ShadowMaterial({ color: "#3a3320", opacity: 0.15 }),
   );
-  paper.scale.set(2000, 1, 2000);
+  paper.scale.set(5000, 1, 5000);
   paper.position.y = -(LINES.length * lineDepth(LINES[1].id) + 0.3);
   paper.receiveShadow = true;
   scene.add(paper);
@@ -224,24 +233,26 @@ export function createScene(
     const reach = THREE.MathUtils.clamp(
       camera.position.distanceTo(controls.target) * 0.9,
       6,
-      90,
+      500,
     );
     sun.target.position.copy(controls.target);
-    sun.position.copy(controls.target).addScaledVector(SUNWARDS, 150);
+    sun.position
+      .copy(controls.target)
+      .addScaledVector(SUNWARDS, reach * 2 + 50);
     const shade = sun.shadow.camera;
     shade.left = shade.bottom = -reach;
     shade.right = shade.top = reach;
     shade.near = 1;
-    shade.far = 300;
+    shade.far = reach * 4 + 100;
     shade.updateProjectionMatrix();
   }
 
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 600);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 6000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.62;
   controls.minDistance = 1.5;
-  controls.maxDistance = 300;
+  controls.maxDistance = 150 * STATION_SPACING;
 
   // The network, rebuilt whenever the station or track tables change.
   const network = new THREE.Group();
