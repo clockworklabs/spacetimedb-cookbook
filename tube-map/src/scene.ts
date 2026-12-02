@@ -272,14 +272,20 @@ export function createScene(
       const rims = discs(STATION.radius, STATION.height, INK);
       const faces = discs(
         STATION.radius - STATION.rim,
-        STATION.height + 0.02,
+        STATION.height + 0.008,
         "#ffffff",
       );
       rims.count = faces.count = stops.length;
       placer.rotation.set(0, 0, 0);
       placer.scale.set(1, 1, 1);
       stops.forEach(({ point }, index) => {
-        placer.position.set(point.x, point.y + TRACK_WIDTH / 2, point.z);
+        // Sunk until its top is only just proud of the track's, so that a
+        // train standing here stands on it, not in it.
+        placer.position.set(
+          point.x,
+          point.y + TRACK_WIDTH / 2 + 0.006 - STATION.height / 2,
+          point.z,
+        );
         placer.updateMatrix();
         rims.setMatrixAt(index, placer.matrix);
         faces.setMatrixAt(index, placer.matrix);
