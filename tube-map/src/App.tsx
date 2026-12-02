@@ -1,69 +1,73 @@
-import { useState } from "react";
-import { tables, reducers } from "./module_bindings";
-import { useSpacetimeDB, useTable, useReducer } from "spacetimedb/react";
+import { useEffect, useRef } from "react";
+import { useSpacetimeDB, useTable } from "spacetimedb/react";
+import { LINES } from "./lines";
+import { tables } from "./module_bindings";
+import { createScene, type Scene } from "./scene";
 
 function App() {
-  const [name, setName] = useState("");
+  const { isActive } = useSpacetimeDB();
+  const [stations] = useTable(tables.station);
+  const [trackSegments] = useTable(tables.trackSegment);
+  const [trains] = useTable(tables.train);
 
-  const conn = useSpacetimeDB();
-  const { isActive: connected } = conn;
+  const mapRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<Scene>();
 
-  // Subscribe to all people in the database
-  const [people] = useTable(tables.person);
+  useEffect(() => {
+    const tooltip = tooltipRef.current!;
+    const scene = createScene(mapRef.current!, (hover, x, y) => {
+      // Straight to the DOM: this fires on every mouse move.
+      tooltip.style.display = hover ? "block" : "none";
+      if (!hover) return;
+      tooltip.style.left = `${x}px`;
+      tooltip.style.top = `${y}px`;
+      const title = document.createElement("strong");
+      title.textContent = hover.title;
+      const lines = hover.lines.map((text) => {
+        const line = document.createElement("div");
+        line.textContent = text;
+        return line;
+      });
+      tooltip.replaceChildren(title, ...lines);
+    });
+    sceneRef.current = scene;
+    return () => scene.dispose();
+  }, []);
 
-  const addReducer = useReducer(reducers.add);
+  // These run after the effect above, and again whenever the rows change.
+  useEffect(() => {
+    sceneRef.current?.setNetwork(stations, trackSegments);
+  }, [stations, trackSegments]);
+  useEffect(() => {
+    sceneRef.current?.setTrains(trains);
+  }, [trains]);
 
-  const addPerson = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !connected) return;
-
-    // Call the add reducer
-    addReducer({ name: name });
-    setName("");
-  };
+  const trainCounts = new Map<string, number>();
+  for (const { lineId } of trains) {
+    trainCounts.set(lineId, (trainCounts.get(lineId) ?? 0) + 1);
+  }
 
   return (
-    <div style={{ padding: "2rem" }}>
-      <h1>SpacetimeDB React App</h1>
-
-      <div style={{ marginBottom: "1rem" }}>
-        Status:{" "}
-        <strong style={{ color: connected ? "green" : "red" }}>
-          {connected ? "Connected" : "Disconnected"}
-        </strong>
+    <>
+      <div className="map" ref={mapRef} />
+      <div className="panel">
+        <h1>London Underground</h1>
+        <div className="status">
+          {isActive ? `${trains.length} trains running` : "Connecting…"}
+        </div>
+        <ul>
+          {LINES.map((line) => (
+            <li key={line.id}>
+              <span className="swatch" style={{ background: line.colour }} />
+              {line.name}
+              <span className="count">{trainCounts.get(line.id) ?? 0}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-
-      <form onSubmit={addPerson} style={{ marginBottom: "2rem" }}>
-        <input
-          type="text"
-          placeholder="Enter name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          style={{ padding: "0.5rem", marginRight: "0.5rem" }}
-          disabled={!connected}
-        />
-        <button
-          type="submit"
-          style={{ padding: "0.5rem 1rem" }}
-          disabled={!connected}
-        >
-          Add Person
-        </button>
-      </form>
-
-      <div>
-        <h2>People ({people.length})</h2>
-        {people.length === 0 ? (
-          <p>No people yet. Add someone above!</p>
-        ) : (
-          <ul>
-            {people.map((person, index) => (
-              <li key={index}>{person.name}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+      <div className="tooltip" ref={tooltipRef} />
+    </>
   );
 }
 

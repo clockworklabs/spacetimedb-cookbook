@@ -1,0 +1,87 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #0a0e1a;
+  color: #e9e6dc;
+  font:
+    14px/1.4 "Gill Sans",
+    "Gill Sans MT",
+    "Johnston",
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  padding: 14px 16px;
+  background: rgba(10, 14, 26, 0.82);
+  border: 1px solid #2a3147;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.panel h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.panel .status {
+  margin: 2px 0 10px;
+  color: #9aa1b5;
+}
+
+.panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel .swatch {
+  width: 18px;
+  height: 5px;
+  border-radius: 2px;
+}
+
+.panel .count {
+  margin-left: auto;
+  padding-left: 16px;
+  color: #9aa1b5;
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltip {
+  position: absolute;
+  display: none;
+  max-width: 280px;
+  padding: 6px 10px;
+  background: #f4f1e8;
+  color: #12162a;
+  border-radius: 4px;
+  pointer-events: none;
+  transform: translate(14px, 14px);
+}
+
+.tooltip strong {
+  display: block;
+}
