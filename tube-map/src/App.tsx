@@ -136,7 +136,8 @@ function App() {
         </ul>
         <div className="hint">
           Click a line to hide it, a train to follow it, a station to visit it,
-          and the background to come back. W, A, S and D move the camera.
+          and the background to come back. W, A, S and D move the camera, and Q
+          and E turn the map.
         </div>
       </div>
       {selected?.kind === "train" && (

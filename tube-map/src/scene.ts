@@ -121,6 +121,12 @@ const SLIDE_KEYS: Record<string, [number, number]> = {
 };
 const SLIDE_PER_SECOND = 0.35;
 
+// The keys that swing the camera round what it is looking at, so that the
+// map turns on the screen: clockwise for 1, anticlockwise for -1. Holding
+// one turns it this many radians a second.
+const TURN_KEYS: Record<string, number> = { KeyQ: 1, KeyE: -1 };
+const SWING_PER_SECOND = 1.2;
+
 // A unit-long step in a direction.
 function towards({ x, y, z }: Point): Point {
   const length = Math.hypot(x, y, z);
@@ -1161,14 +1167,28 @@ function createScene(app: Application): { scene: Scene; dock(): void } {
   }
 
   // Slides the camera and what it looks at across the map together, in the
-  // directions of the keys held down, as the viewer sees them.
+  // directions of the keys held down, as the viewer sees them, and swings it
+  // round what it looks at.
   const held = new Set<string>();
   function slide(elapsed: number) {
     let rightwards = 0;
     let forwards = 0;
+    let clockwise = 0;
     for (const key of held) {
-      rightwards += SLIDE_KEYS[key][0];
-      forwards += SLIDE_KEYS[key][1];
+      rightwards += SLIDE_KEYS[key]?.[0] ?? 0;
+      forwards += SLIDE_KEYS[key]?.[1] ?? 0;
+      clockwise += TURN_KEYS[key] ?? 0;
+    }
+    if (clockwise !== 0) {
+      // For the map to turn one way, the camera goes round it the other.
+      const angle = -clockwise * SWING_PER_SECOND * elapsed;
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const [out, along] = [
+        camera.position.x - target.x,
+        camera.position.z - target.z,
+      ];
+      camera.position.x = target.x + out * cos - along * sin;
+      camera.position.z = target.z + out * sin + along * cos;
     }
     if (rightwards === 0 && forwards === 0) return;
     const x = target.x - camera.position.x;
@@ -1189,7 +1209,7 @@ function createScene(app: Application): { scene: Scene; dock(): void } {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (!host || !(event.code in SLIDE_KEYS)) return;
+    if (!host || !(event.code in SLIDE_KEYS || event.code in TURN_KEYS)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     held.add(event.code);
     // Taking the controls cuts a flight short.
