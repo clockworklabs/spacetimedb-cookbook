@@ -3,7 +3,7 @@ import { useSpacetimeDB, useTable } from "spacetimedb/react";
 import { fromHash, toHash } from "./bookmark";
 import { LINES, lineColour, lineName } from "./lines";
 import { tables } from "./module_bindings";
-import { createScene, type Facts, type Scene } from "./scene";
+import { mountScene, unmountScene, type Facts, type Scene } from "./scene";
 
 // The most stops or trains to list in the panel about what was clicked.
 const LONGEST_LIST = 8;
@@ -21,15 +21,24 @@ function App() {
 
   const mapRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<Scene>();
+  const [scene, setScene] = useState<Scene>();
   const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(
     new Set(),
   );
   const [selected, setSelected] = useState<Facts>();
 
   useEffect(() => {
+    const map = mapRef.current!;
     const tooltip = tooltipRef.current!;
-    const scene = createScene(mapRef.current!, {
+    let mounted: Scene | undefined;
+    let left = false;
+
+    // And back out of the address bar: on arrival, and when the viewer goes
+    // back or forward, or edits it.
+    const followAddress = () => mounted?.select(fromHash(window.location.hash));
+
+    // The scene takes a moment to start, and is the same one each time.
+    void mountScene(map, {
       onHover(hover, x, y) {
         // Straight to the DOM: this fires on every mouse move.
         tooltip.style.display = hover ? "block" : "none";
@@ -59,32 +68,33 @@ function App() {
             window.location.pathname + window.location.search,
           );
       },
+    }).then((scene) => {
+      if (left) return;
+      mounted = scene;
+      setScene(scene);
+      if (fromHash(window.location.hash)) followAddress();
     });
-    sceneRef.current = scene;
-
-    // And back out of it: on arrival, and when the viewer goes back or
-    // forward, or edits it.
-    const followAddress = () => scene.select(fromHash(window.location.hash));
-    if (fromHash(window.location.hash)) followAddress();
     window.addEventListener("hashchange", followAddress);
     window.addEventListener("popstate", followAddress);
     return () => {
       window.removeEventListener("hashchange", followAddress);
       window.removeEventListener("popstate", followAddress);
-      scene.dispose();
+      left = true;
+      unmountScene(map);
+      setScene(undefined);
     };
   }, []);
 
-  // These run after the effect above, and again whenever the rows change.
+  // These run once the scene has started, and again whenever the rows change.
   useEffect(() => {
-    sceneRef.current?.setNetwork(stations, trackSegments);
-  }, [stations, trackSegments]);
+    scene?.setNetwork(stations, trackSegments);
+  }, [scene, stations, trackSegments]);
   useEffect(() => {
-    sceneRef.current?.setTrains(trains);
-  }, [trains]);
+    scene?.setTrains(trains);
+  }, [scene, trains]);
   useEffect(() => {
-    sceneRef.current?.setHiddenLines(hiddenLines);
-  }, [hiddenLines]);
+    scene?.setHiddenLines(hiddenLines);
+  }, [scene, hiddenLines]);
 
   const toggleLine = (lineId: string) =>
     setHiddenLines((hidden) => {
