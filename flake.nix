@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
     flake-utils.url = "github:numtide/flake-utils";
     spacetimedb.url = "github:krisajenkins/spacetimedb-nix";
     rust-overlay = {
