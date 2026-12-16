@@ -30,8 +30,6 @@ function Markdown({ text }: { text: string }) {
 
 function personaLabel(comment: Comment, users: readonly User[]) {
   switch (comment.persona.tag) {
-    case "Trivia":
-      return "Researcher";
     case "Commentator":
       return "Commentator";
     case "Player":
@@ -45,37 +43,7 @@ type Props = {
   users: readonly User[];
 };
 
-type ColumnProps = {
-  title: string;
-  comments: Comment[];
-  moves: readonly Move[];
-  users: readonly User[];
-  /** Name who said each line; pointless where only one persona speaks. */
-  showPersona: boolean;
-};
-
-function Column({ title, comments, moves, users, showPersona }: ColumnProps) {
-  return (
-    <div className="commentary-column">
-      <h3>{title}</h3>
-      {comments.length === 0 && <p className="muted">Nothing yet.</p>}
-      {comments.map((c) => {
-        const move = moves.find((m) => m.id === c.moveId);
-        return (
-          <article key={String(c.id)} className={c.persona.tag.toLowerCase()}>
-            <header>
-              {showPersona && <strong>{personaLabel(c, users)} </strong>}
-              {move && <span className="muted">on {moveLabel(move)}</span>}
-            </header>
-            <Markdown text={c.text} />
-          </article>
-        );
-      })}
-    </div>
-  );
-}
-
-/** The story of the game on the left, the researcher's notes on the right. */
+/** The story of the game, newest line first. */
 export function Commentary({ matchId, moves, users }: Props) {
   const [comments] = useTable(
     tables.comment.where((r) => r.matchId.eq(matchId)),
@@ -85,25 +53,22 @@ export function Commentary({ matchId, moves, users }: Props) {
   const newestFirst = [...comments].sort((a, b) =>
     Number(b.postedAt.microsSinceUnixEpoch - a.postedAt.microsSinceUnixEpoch),
   );
-  const research = newestFirst.filter((c) => c.persona.tag === "Trivia");
-  const commentary = newestFirst.filter((c) => c.persona.tag !== "Trivia");
 
   return (
     <section className="commentary">
-      <Column
-        title="Commentary"
-        comments={commentary}
-        moves={moves}
-        users={users}
-        showPersona
-      />
-      <Column
-        title="Research"
-        comments={research}
-        moves={moves}
-        users={users}
-        showPersona={false}
-      />
+      <h3>Commentary</h3>
+      {newestFirst.map((c) => {
+        const move = moves.find((m) => m.id === c.moveId);
+        return (
+          <article key={String(c.id)} className={c.persona.tag.toLowerCase()}>
+            <header>
+              <strong>{personaLabel(c, users)} </strong>
+              {move && <span className="muted">on {moveLabel(move)}</span>}
+            </header>
+            <Markdown text={c.text} />
+          </article>
+        );
+      })}
     </section>
   );
 }

@@ -317,22 +317,12 @@ input {
 }
 
 /* Commentary */
-/* Full width under the board and panel: commentary left, research right. */
+/* Full width under the board and panel. */
 .commentary {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 1rem;
-}
-.commentary-column {
   background: var(--panel);
   border-radius: 10px;
   padding: 1rem;
-}
-@media (max-width: 640px) {
-  .commentary {
-    grid-template-columns: 1fr;
-  }
 }
 .commentary h3 {
   font-size: 1rem;
@@ -350,12 +340,9 @@ input {
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
-/* The commentator is the voice on air; the researcher's notes sit behind it. */
+/* The commentator is the voice on air; players' remarks are smaller. */
 .commentary article.commentator p {
   font-size: 1rem;
-}
-.commentary article.trivia {
-  opacity: 0.85;
 }
 .commentary code {
   font-family: ui-monospace, monospace;

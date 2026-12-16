@@ -73,10 +73,9 @@ const move = table(
   },
 );
 
-// Who a comment is from: a human (by identity) or one of the agents.
+// Who a comment is from: a human (by identity) or the commentator agent.
 const Persona = t.enum("Persona", {
   player: t.identity(),
-  trivia: t.unit(),
   commentator: t.unit(),
 });
 
@@ -94,7 +93,7 @@ const comment = table(
   },
 );
 
-// Identities allowed to post as an agent persona. Private, and maintained by
+// Identities allowed to post as the commentator. Private, and maintained by
 // the database owner directly:
 //
 //   spacetime sql <db> "INSERT INTO agent (identity) VALUES (0x...)"

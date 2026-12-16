@@ -81,7 +81,6 @@ export type Outcome = __Infer<typeof Outcome>;
 // The tagged union or sum type for the algebraic type `Persona`.
 export const Persona = __t.enum("Persona", {
   Player: __t.identity(),
-  Trivia: __t.unit(),
   Commentator: __t.unit(),
 });
 export type Persona = __Infer<typeof Persona>;

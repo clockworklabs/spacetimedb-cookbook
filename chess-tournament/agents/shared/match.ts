@@ -27,8 +27,8 @@ function parseMatchId(script: string): bigint {
 }
 
 /**
- * Load one match into the client cache: the match row, its moves and
- * comments, and the users (for names). Resolves once the data is there.
+ * Load one match into the client cache: the match row, its moves, and the
+ * users (for names). Resolves once the data is there.
  */
 function subscribeToMatch(conn: DbConnection, matchId: bigint): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -39,24 +39,18 @@ function subscribeToMatch(conn: DbConnection, matchId: bigint): Promise<void> {
       .subscribe([
         tables.match.where((r) => r.id.eq(matchId)),
         tables.move.where((r) => r.matchId.eq(matchId)),
-        tables.comment.where((r) => r.matchId.eq(matchId)),
         tables.user,
       ]);
   });
 }
 
-type WatchedTable = "match" | "move" | "comment";
-
 /**
  * Everything an agent needs before its loop: the match id from the command
  * line, a connection under the agent's own identity, the match loaded into the
- * cache, and a change signal wired to the tables it cares about. Ctrl-C
- * disconnects and exits.
- *
- * Choose `watch` carefully: a wake-up is a cue to re-read the match, and an
- * agent that cancels work when woken shouldn't be woken by tables it ignores.
+ * cache, and a change signal that fires whenever the match or its moves
+ * change. Ctrl-C disconnects and exits.
  */
-export async function openMatch(agentName: string, watch: WatchedTable[]) {
+export async function openMatch(agentName: string) {
   const matchId = parseMatchId(agentName);
   const conn = await connect(agentName);
   log(
@@ -64,7 +58,7 @@ export async function openMatch(agentName: string, watch: WatchedTable[]) {
   );
 
   const changed = changeSignal();
-  for (const table of watch) {
+  for (const table of ["match", "move"] as const) {
     conn.db[table].onInsert(changed.notify);
     conn.db[table].onUpdate(changed.notify);
     conn.db[table].onDelete(changed.notify);

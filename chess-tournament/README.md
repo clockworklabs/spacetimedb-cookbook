@@ -43,28 +43,24 @@ Node processes in `agents/` that watch the database and talk to a local
 [Ollama](https://ollama.com) model through [Strands](https://strandsagents.com/).
 
 ```bash
-pnpm trivia <match_id>        # the researcher: facts about the game so far
 pnpm commentator <match_id>   # the voice on air: tells the crowd the story
 ```
 
-They're two personalities with opposite relationships to time:
+The commentator remembers the whole broadcast (one agent, one growing
+conversation) and speaks one sentence at a time. After each sentence it waits
+as long as the sentence takes to say aloud, then looks at the match again: if
+there are new moves or a result, it's told about them before its next
+sentence; if not, it's told to carry on. Because the conversation only ever
+grows at the end, Ollama reuses its prompt cache and each sentence is cheap.
+After three sentences without news it falls quiet until the next move, or
+until 20 seconds of dead air makes it say something anyway.
 
-- **`trivia`** (the researcher) has no memory. It asks a fresh agent about each
-  new position, and if the game changes before the answer arrives, it cancels
-  the request and asks about the latest position instead.
-- **`commentator`** remembers the whole broadcast (one agent, with a sliding
-  window of history) and never stops mid-sentence. News that arrives while it
-  speaks waits for its next line: new moves, the researcher's notes, the
-  result. If nothing happens for 20 seconds, the dead-air clock makes it say
-  something anyway.
+It reads the same `VITE_SPACETIMEDB_*` variables as the client; set
+`OLLAMA_URL` to use a non-default Ollama.
 
-Both read the same `VITE_SPACETIMEDB_*` variables as the client; set
-`OLLAMA_URL` to use a non-default Ollama. Ollama answers one request at a time
-by default, so the two agents queue behind each other.
+It posts each sentence to the public `comment` table (pinned to the latest
+move), which the match view shows as its Commentary panel.
 
-Both post to the public `comment` table (pinned to the move they're about),
-which the match view shows as its Commentary panel. The researcher's "pass"
-answers aren't posted.
 Agents keep their identity in `agents/.tokens/` (gitignored) and must be
 authorised once per database by its owner. The agent prints the exact command
 the first time a post is refused:
