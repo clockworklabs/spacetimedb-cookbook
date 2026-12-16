@@ -1,20 +1,31 @@
+/* Chess tournament, styled as televised coverage: a studio-blue set, white
+   graphic plates, a red tally for whatever is live or on air, and telestrator
+   yellow for what the viewer should look at on the board. */
+
 :root {
-  --bg: #1d1f21;
-  --panel: #26292c;
-  --line: #3a3e42;
-  --text: #e6e6e6;
-  --muted: #8b9096;
-  --accent: #7fa650;
-  --danger: #c0563f;
-  --light-sq: #ebecd0;
-  --dark-sq: #779556;
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    sans-serif;
+  --studio: #0f1f4b;
+  --studio-raised: #15295e;
+  --rule: #2b3e74;
+  --plate: #f2f4f7;
+  --ink: #0f1f4b;
+  --text: #e9edf7;
+  --muted: #93a1c8;
+  --tally: #e3242b;
+  --marker: #f5c518;
+  --sq-light: #dce2ee;
+  --sq-dark: #6a7fb0;
+
+  /* Archivo's width axis does the work of a second family: squeezed for
+     graphics (names, scores, plates), normal for reading. */
+  --squeezed: 68%;
+  --cut: 0.9rem; /* The angled end on plates. */
+
+  font-family: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.45;
   color: var(--text);
-  background: var(--bg);
+  background: var(--studio);
+  color-scheme: dark;
 }
 
 * {
@@ -22,40 +33,64 @@
 }
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--studio);
+}
+
+:focus-visible {
+  outline: 2px solid var(--marker);
+  outline-offset: 2px;
 }
 
 .app {
-  max-width: 1000px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 0.75rem 1.25rem 3rem;
 }
-.top {
+
+/* Masthead: the channel's corner of the screen. */
+.masthead {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-bottom: 0.6rem;
   margin-bottom: 1rem;
+  border-bottom: 1px solid var(--rule);
 }
-.top h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  cursor: pointer;
+.wordmark {
+  font-stretch: 62%;
+  font-weight: 850;
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  text-decoration: none;
 }
-.top-right {
+.masthead-right {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 1rem;
 }
-.dot {
-  width: 10px;
-  height: 10px;
+.signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.signal::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
   border-radius: 50%;
+  background: var(--muted);
 }
-.dot.on {
-  background: var(--accent);
+.signal.on::before {
+  background: #3ec46d;
 }
-.dot.off {
-  background: var(--danger);
+.signal.off::before {
+  background: var(--tally);
 }
 .name-form {
   display: flex;
@@ -63,66 +98,144 @@ body {
 }
 .back {
   color: var(--muted);
+  font-size: 0.9375rem;
   text-decoration: none;
-  display: inline-block;
-  margin-bottom: 0.75rem;
+}
+.back:hover {
+  color: var(--text);
 }
 
+h2,
+h3 {
+  font-stretch: var(--squeezed);
+  font-weight: 800;
+  line-height: 1.1;
+  margin: 0 0 0.75rem;
+}
 h2 {
-  font-size: 1.1rem;
+  font-size: 1.5rem;
+}
+h3 {
+  font-size: 1.25rem;
+}
+p {
   margin: 0 0 0.75rem;
 }
 .muted {
   color: var(--muted);
 }
 .error {
-  color: var(--danger);
-}
-.score {
-  margin-left: 0.5rem;
+  color: #ff8a80;
 }
 
+/* Buttons: plates you can press. */
 button {
   font: inherit;
+  font-stretch: var(--squeezed);
+  font-weight: 750;
+  font-size: 1.0625rem;
+  line-height: 1;
   cursor: pointer;
-  border: none;
-  border-radius: 6px;
-  padding: 0.4rem 0.9rem;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
+  border: 2px solid var(--plate);
+  border-radius: 0;
+  padding: 0.5rem 1rem;
+  background: var(--plate);
+  color: var(--ink);
+}
+button:hover:not(:disabled) {
+  background: #fff;
 }
 button.secondary {
-  background: var(--line);
+  background: transparent;
   color: var(--text);
+  border-color: var(--rule);
+}
+button.secondary:hover:not(:disabled) {
+  background: var(--studio-raised);
+  border-color: var(--muted);
 }
 button.danger {
-  background: var(--danger);
+  background: transparent;
+  color: #ff8a80;
+  border-color: var(--tally);
+}
+button.danger:hover:not(:disabled) {
+  background: var(--tally);
+  color: #fff;
+}
+button.quiet {
+  background: none;
+  border: none;
+  padding: 0.25rem 0;
+  color: var(--text);
+  font-stretch: 100%;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  border-bottom: 1px dashed var(--muted);
+}
+button.quiet:hover:not(:disabled) {
+  background: none;
+  border-bottom-color: var(--text);
 }
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
 input {
   font: inherit;
   padding: 0.4rem 0.6rem;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--bg);
+  border-radius: 0;
+  border: 2px solid var(--rule);
+  background: var(--studio-raised);
   color: var(--text);
 }
+input:focus-visible {
+  border-color: var(--marker);
+  outline: none;
+}
 
+/* Colour chips: which side a player has. */
+.chip {
+  display: inline-block;
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border: 1px solid var(--muted);
+}
+.chip.white {
+  background: #fff;
+}
+.chip.black {
+  background: #000;
+}
+
+/* A red tally light: live, on air, talking. */
+.tally {
+  display: inline-block;
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--tally);
+}
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-stretch: var(--squeezed);
+  font-weight: 750;
+  color: #ff8a80;
+}
+
+/* Lobby: a results table rather than a pile of cards. */
 .lobby section {
-  background: var(--panel);
-  border-radius: 10px;
-  padding: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 2.5rem;
 }
 .section-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.5rem;
 }
 .section-head h2 {
   margin: 0;
@@ -131,101 +244,238 @@ input {
   list-style: none;
   margin: 0;
   padding: 0;
+  border-top: 2px solid var(--plate);
 }
 .list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--line);
-}
-.list li:first-child {
-  border-top: none;
-}
-
-.swatch {
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  border-radius: 2px;
-  margin-right: 0.35em;
-  vertical-align: -0.05em;
-  border: 1px solid var(--muted);
-}
-.swatch.white {
-  background: #f4f4f4;
-}
-.swatch.black {
-  background: #111;
-}
-
-/* Match */
-.match {
-  /* Board and panel side by side: the board takes what it can up to 560px,
-     always leaving the panel at least 260px (at 720px wide: ~410 + 260). */
   display: grid;
-  grid-template-columns: minmax(0, 560px) minmax(260px, 1fr);
+  grid-template-columns: 1fr auto;
+  align-items: center;
   gap: 1rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.list .empty {
+  display: block;
+  color: var(--muted);
+}
+.seek {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.seek-number {
+  font-stretch: 62%;
+  font-weight: 800;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* White's name, the score, Black's name: like a results board. */
+.fixture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  font-stretch: var(--squeezed);
+  font-weight: 700;
+  font-size: 1.25rem;
+  min-width: 0;
+}
+.fixture .side {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.fixture .side span:not(.chip) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fixture .side.white {
+  justify-content: flex-end;
+  text-align: right;
+}
+.fixture .middle {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fixture .score {
+  font-stretch: 62%;
+  font-weight: 850;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+.fixture .versus {
+  color: var(--muted);
+  font-weight: 500;
+}
+@media (max-width: 560px) {
+  .fixture {
+    grid-template-columns: minmax(0, 1fr) 3.5rem minmax(0, 1fr);
+    font-size: 1.0625rem;
+  }
+}
+
+/* Match. Wide: board on the left; the live caption, then the scoresheet
+   and voice, on the right; the transcript under the board. Narrow: the same
+   things stacked, caption straight after the board. */
+.match {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(260px, 1fr);
+  grid-template-areas:
+    "board live"
+    "board side"
+    "talk  side";
+  grid-template-rows: auto 1fr auto;
+  column-gap: 2rem;
   align-items: start;
 }
 .match-board {
+  grid-area: board;
+  min-width: 0;
+}
+.match-live {
+  grid-area: live;
   min-width: 0;
 }
 .match-side {
-  background: var(--panel);
-  border-radius: 10px;
-  padding: 1rem;
+  grid-area: side;
+  min-width: 0;
 }
-.match-side h2 {
-  margin-bottom: 0.25rem;
+.match-talk {
+  grid-area: talk;
+  min-width: 0;
 }
-/* Too narrow for two columns: stack, with the panel under the board. */
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .match {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "board" "live" "side" "talk";
+    grid-template-rows: none;
+  }
+  .match-live {
+    margin-top: 1.25rem;
   }
 }
-.player {
-  padding: 0.4rem 0;
-  font-weight: 600;
+
+/* Name plates above and below the board, with the angled broadcast cut. */
+.nameplate {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: 0.3rem calc(var(--cut) + 1rem) 0.35rem 0.9rem;
+  background: var(--plate);
+  color: var(--ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+  border-left: 0.35rem solid transparent;
+  font-stretch: var(--squeezed);
 }
-.player.to-move::after {
-  content: " ●";
-  color: var(--accent);
+.nameplate.top {
+  margin-bottom: 0.35rem;
+}
+.nameplate.bottom {
+  margin-top: 0.35rem;
+}
+.nameplate .name {
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nameplate .you {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: #4a5a86;
+}
+.nameplate .turn {
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--tally);
+}
+.nameplate.to-move {
+  border-left-color: var(--tally);
+}
+
+/* Sidebar */
+.bug {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 2px solid var(--plate);
+}
+.bug h2 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-stretch: 62%;
+  font-weight: 850;
 }
 .status {
-  font-weight: 600;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.status .muted {
+  font-weight: 400;
 }
 .status.finished {
-  color: var(--accent);
+  color: var(--marker);
 }
+
+/* The scoresheet. */
 .moves {
   list-style: none;
   padding: 0;
   margin: 0 0 1rem;
-  max-height: 9.5em;
+  max-height: 10.5rem;
   overflow-y: auto;
-  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--rule);
 }
 .moves li {
   display: grid;
-  grid-template-columns: 2.5em 1fr 1fr;
-  padding: 0.1rem 0;
+  grid-template-columns: 2.5rem 1fr 1fr;
+  padding: 0.2rem 0.25rem;
+  font-weight: 550;
+}
+.moves li:nth-child(even) {
+  background: var(--studio-raised);
+}
+.moves .number {
+  color: var(--muted);
+  font-weight: 400;
+}
+.moves .latest {
+  color: var(--marker);
 }
 
-/* Board */
+/* Board: flat and framed, like an on-screen graphic. */
 .board-wrap {
   position: relative;
-  /* Pieces are sized from the board's width, not the window's. */
   container-type: inline-size;
+  /* Square, so its width is also its height: as wide as the column allows,
+     but never taller than the window less the masthead and both plates. */
+  width: min(100vw - 2.5rem, 600px, 100svh - 10rem);
+}
+@media (min-width: 721px) {
+  .board-wrap {
+    width: min(600px, 100svh - 10rem, 100vw - 260px - 4.5rem);
+  }
 }
 .board {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
   aspect-ratio: 1;
-  border-radius: 4px;
-  overflow: hidden;
+  border: 4px solid var(--plate);
   user-select: none;
 }
 .square {
@@ -235,16 +485,19 @@ input {
   justify-content: center;
 }
 .square.light {
-  background: var(--light-sq);
+  background: var(--sq-light);
 }
 .square.dark {
-  background: var(--dark-sq);
+  background: var(--sq-dark);
 }
+/* Telestrator ink: the last move, and the piece you've picked up. */
 .square.last {
-  box-shadow: inset 0 0 0 100vmax rgba(255, 220, 0, 0.35);
+  box-shadow: inset 0 0 0 0.7cqi var(--marker);
 }
 .square.selected {
-  box-shadow: inset 0 0 0 100vmax rgba(20, 120, 255, 0.45);
+  box-shadow:
+    inset 0 0 0 100vmax rgb(245 197 24 / 0.55),
+    inset 0 0 0 0.7cqi var(--marker);
 }
 .square.clickable {
   cursor: pointer;
@@ -252,17 +505,17 @@ input {
 .square.target::after {
   content: "";
   position: absolute;
-  width: 28%;
-  height: 28%;
+  width: 26%;
+  height: 26%;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.22);
+  background: rgb(15 31 75 / 0.35);
 }
 .square.capture::after {
   content: "";
   position: absolute;
-  inset: 4%;
+  inset: 5%;
   border-radius: 50%;
-  border: 5px solid rgba(0, 0, 0, 0.22);
+  border: 0.6cqi solid rgb(15 31 75 / 0.4);
 }
 .piece {
   font-size: 9.5cqi; /* A square is 12.5cqi. */
@@ -272,23 +525,29 @@ input {
 .piece.white {
   color: #fff;
   text-shadow:
-    0 0 2px #000,
-    0 0 1px #000,
-    0 0 1px #000;
+    0 0 1px var(--ink),
+    0 0 1px var(--ink),
+    0 0 2px var(--ink);
 }
 .piece.black {
-  color: #111;
-  text-shadow: 0 0 1px #fff8;
+  color: #050b1f;
+  text-shadow: 0 0 1px rgb(255 255 255 / 0.5);
 }
 .coord {
   position: absolute;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: rgba(0, 0, 0, 0.45);
+  font-size: 0.75rem;
+  font-stretch: var(--squeezed);
+  font-weight: 750;
+}
+.square.light .coord {
+  color: var(--sq-dark);
+}
+.square.dark .coord {
+  color: var(--sq-light);
 }
 .coord.rank {
   top: 2px;
-  left: 3px;
+  left: 4px;
 }
 .coord.file {
   bottom: 1px;
@@ -298,7 +557,7 @@ input {
 .promotion {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgb(10 22 56 / 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -307,88 +566,174 @@ input {
 .promotion-choices {
   display: flex;
   gap: 0.5rem;
-  background: var(--panel);
+  background: var(--plate);
   padding: 0.75rem;
-  border-radius: 8px;
 }
 .promotion-choices button {
-  background: var(--light-sq);
+  background: var(--sq-light);
+  border-color: var(--sq-light);
   padding: 0.25rem 0.6rem;
+  font-size: 2.5rem;
+  font-stretch: 100%;
+}
+.promotion-choices button:hover {
+  border-color: var(--marker);
 }
 
-/* Commentary */
-/* Full width under the board and panel. */
-.commentary {
-  grid-column: 1 / -1;
-  background: var(--panel);
-  border-radius: 10px;
-  padding: 1rem;
+/* Commentary: the newest line goes out as a caption under the board. */
+.caption {
+  margin: 0 0 1.5rem;
 }
-.commentary h3 {
+.caption .speaker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  padding: 0.3rem calc(var(--cut) + 0.75rem) 0.3rem 0.75rem;
+  background: var(--tally);
+  color: #fff;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+  font-stretch: var(--squeezed);
+  font-weight: 800;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+}
+.caption.player .speaker {
+  background: var(--studio-raised);
+}
+.caption .speaker .tally {
+  background: #fff;
+}
+.caption .speaker .on-move {
+  font-weight: 550;
+  opacity: 0.85;
+}
+.caption blockquote {
+  margin: 0;
+  padding: 0.8rem 1rem 0.9rem;
+  background: var(--plate);
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 550;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  animation: caption-on 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.caption blockquote p:last-child {
+  margin-bottom: 0;
+}
+/* A lower third wipes on from the left. */
+@keyframes caption-on {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.transcript {
+  margin-top: 1.5rem;
+}
+.transcript h3 {
+  font-size: 1.125rem;
+  color: var(--muted);
+}
+.transcript article {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--rule);
+}
+.transcript header {
+  font-size: 0.875rem;
+  margin-bottom: 0.25rem;
+}
+.transcript header strong {
+  font-stretch: var(--squeezed);
   font-size: 1rem;
-  margin: 0 0 0.5rem;
+  margin-right: 0.4rem;
+}
+.transcript p {
+  margin: 0 0 0.4rem;
+  max-width: 68ch;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.transcript article.player p {
+  color: var(--muted);
+}
+.caption code,
+.transcript code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+  padding: 0.05em 0.3em;
+  background: rgb(15 31 75 / 0.1);
+}
+.transcript code {
+  background: var(--studio-raised);
 }
 
 /* Voice chat, in the match sidebar. */
 .voice {
-  margin-top: 1rem;
+  margin-top: 1.5rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--line);
-}
-.voice h3 {
-  font-size: 1rem;
-  margin: 0 0 0.5rem;
+  border-top: 2px solid var(--plate);
 }
 .peers {
   list-style: none;
-  margin: 0 0 0.75rem;
+  margin: 0 0 1rem;
   padding: 0;
 }
 .peers li {
-  padding: 0.2rem 0;
   display: flex;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.peers li .tally {
+  visibility: hidden;
 }
 .peers li.talking {
-  color: var(--accent);
-  font-weight: 600;
+  font-weight: 700;
+}
+.peers li.talking .tally {
+  visibility: visible;
+}
+.peers li.empty {
+  color: var(--muted);
 }
 .voice-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* A segmented level meter, like a desk's PPM. */
 .meter {
-  height: 6px;
-  margin-top: 0.75rem;
-  border-radius: 3px;
-  background: var(--line);
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 2px;
+  height: 0.6rem;
+  margin-top: 1rem;
 }
-.meter > div {
-  height: 100%;
-  background: var(--accent);
-  transition: width 80ms linear;
+.meter span {
+  background: var(--rule);
 }
-.commentary article {
-  margin-bottom: 1rem;
+.meter span.lit {
+  background: var(--plate);
 }
-.commentary article header {
-  font-size: 0.85rem;
+.meter span.lit.hot {
+  background: var(--tally);
 }
-.commentary article p {
-  margin: 0.3rem 0 0;
-  line-height: 1.5;
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
+
+@media (prefers-reduced-motion: reduce) {
+  .caption blockquote {
+    animation: none;
+  }
 }
-/* The commentator is the voice on air; players' remarks are smaller. */
-.commentary article.commentator p {
-  font-size: 1rem;
-}
-.commentary code {
-  font-family: ui-monospace, monospace;
-  font-size: 0.85em;
-  background: var(--bg);
-  padding: 0.05em 0.3em;
-  border-radius: 3px;
+
+/* A results board reads best at about the width of a TV graphic. */
+.lobby {
+  max-width: 760px;
 }

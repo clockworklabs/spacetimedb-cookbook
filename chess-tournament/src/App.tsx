@@ -34,14 +34,15 @@ function NameEditor() {
   if (!editing) {
     return (
       <button
-        className="secondary"
+        className="quiet"
         disabled={!isActive}
+        title="Change your name"
         onClick={() => {
           setDraft(current);
           setEditing(true);
         }}
       >
-        {current} ✎
+        {current}
       </button>
     );
   }
@@ -60,6 +61,7 @@ function NameEditor() {
         autoFocus
         value={draft}
         maxLength={32}
+        aria-label="Your name"
         onChange={(e) => setDraft(e.target.value)}
       />
       <button type="submit">Save</button>
@@ -73,21 +75,29 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="top">
-        <h1 onClick={() => go(null)}>♞ Chess</h1>
-        <div className="top-right">
-          <span
-            className={`dot ${isActive ? "on" : "off"}`}
-            title={isActive ? "Connected" : "Disconnected"}
-          />
+      <header className="masthead">
+        <a
+          className="wordmark"
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            go(null);
+          }}
+        >
+          Chess tournament
+        </a>
+        <div className="masthead-right">
+          {matchId !== null && (
+            <a className="back" href="#">
+              All matches
+            </a>
+          )}
+          <span className={`signal ${isActive ? "on" : "off"}`}>
+            {isActive ? "Connected" : "Reconnecting"}
+          </span>
           <NameEditor />
         </div>
       </header>
-      {matchId !== null && (
-        <a className="back" href="#">
-          ← Lobby
-        </a>
-      )}
       <main>
         {matchId === null ? (
           <Lobby open={go} />

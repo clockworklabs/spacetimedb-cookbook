@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useReducer, useSpacetimeDB, useTable } from "spacetimedb/react";
 import { reducers, tables } from "./module_bindings";
 import type { Match } from "./module_bindings/types";
@@ -33,21 +34,27 @@ export function Lobby({ open }: { open: (id: bigint) => void }) {
       (e: Error) => alert(e.message),
     );
 
-  const vs = (m: Match) => (
-    <>
-      <span className="swatch white" />
-      {displayName(users, m.white)}
-      <span className="muted"> vs </span>
-      <span className="swatch black" />
-      {displayName(users, m.black)}
-    </>
+  // White's name, then the score (or what's happening), then Black's.
+  const fixture = (m: Match, middle: ReactNode) => (
+    <div className="fixture">
+      <span className="side white">
+        <span>{displayName(users, m.white)}</span>
+        <span className="chip white" aria-label="White" />
+      </span>
+      <span className="middle">{middle}</span>
+      <span className="side black">
+        <span className="chip black" aria-label="Black" />
+        <span>{displayName(users, m.black)}</span>
+      </span>
+    </div>
   );
+  const versus = <span className="versus">v</span>;
 
   return (
     <div className="lobby">
       <section>
         <header className="section-head">
-          <h2>Open seeks</h2>
+          <h2>Waiting for an opponent</h2>
           <button
             disabled={!isActive}
             onClick={() => createMatch().catch((e: Error) => alert(e.message))}
@@ -55,18 +62,25 @@ export function Lobby({ open }: { open: (id: bigint) => void }) {
             New match
           </button>
         </header>
-        {waiting.length === 0 ? (
-          <p className="muted">
-            Nobody is waiting. Create a match and someone can join it.
-          </p>
-        ) : (
-          <ul className="list">
-            {waiting.map((m) => (
+        <ul className="list">
+          {waiting.length === 0 && (
+            <li className="empty">
+              Nobody is waiting. Start a new match and someone can join it.
+            </li>
+          )}
+          {waiting.map((m) => {
+            const mineToCancel = sameIdentity(m.createdBy, identity);
+            return (
               <li key={String(m.id)}>
-                <span>
-                  #{String(m.id)} · {displayName(users, m.createdBy)}
+                <span className="seek">
+                  <span className="seek-number">Match {String(m.id)}</span>
+                  <span>
+                    {mineToCancel
+                      ? "Your match. Waiting for someone to join."
+                      : `${displayName(users, m.createdBy)} wants a game.`}
+                  </span>
                 </span>
-                {sameIdentity(m.createdBy, identity) ? (
+                {mineToCancel ? (
                   <button
                     className="secondary"
                     onClick={() => cancelMatch({ matchId: m.id })}
@@ -79,9 +93,9 @@ export function Lobby({ open }: { open: (id: bigint) => void }) {
                   </button>
                 )}
               </li>
-            ))}
-          </ul>
-        )}
+            );
+          })}
+        </ul>
       </section>
 
       {mine.length > 0 && (
@@ -90,7 +104,7 @@ export function Lobby({ open }: { open: (id: bigint) => void }) {
           <ul className="list">
             {mine.map((m) => (
               <li key={String(m.id)}>
-                <span>{vs(m)}</span>
+                {fixture(m, versus)}
                 <button onClick={() => open(m.id)}>Play</button>
               </li>
             ))}
@@ -99,32 +113,35 @@ export function Lobby({ open }: { open: (id: bigint) => void }) {
       )}
 
       <section>
-        <h2>Live games</h2>
-        {others.length === 0 ? (
-          <p className="muted">No other games in progress.</p>
-        ) : (
-          <ul className="list">
-            {others.map((m) => (
-              <li key={String(m.id)}>
-                <span>{vs(m)}</span>
-                <button className="secondary" onClick={() => open(m.id)}>
-                  Watch
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <h2>Live now</h2>
+        <ul className="list">
+          {others.length === 0 && (
+            <li className="empty">No other games are being played.</li>
+          )}
+          {others.map((m) => (
+            <li key={String(m.id)}>
+              {fixture(
+                m,
+                <span className="live">
+                  <span className="tally" />
+                  Live
+                </span>,
+              )}
+              <button className="secondary" onClick={() => open(m.id)}>
+                Watch
+              </button>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {finished.length > 0 && (
         <section>
-          <h2>Finished</h2>
+          <h2>Results</h2>
           <ul className="list">
             {finished.map((m) => (
               <li key={String(m.id)}>
-                <span>
-                  {vs(m)} <strong className="score">{shortResult(m)}</strong>
-                </span>
+                {fixture(m, <span className="score">{shortResult(m)}</span>)}
                 <button className="secondary" onClick={() => open(m.id)}>
                   Review
                 </button>

@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useReducer, useSpacetimeDB, useTable } from "spacetimedb/react";
 import { reducers, tables } from "./module_bindings";
 import { Board } from "./Board";
-import { Commentary } from "./Commentary";
+import { Caption, Transcript } from "./Commentary";
 import { VoicePanel } from "./VoicePanel";
 import {
   describeResult,
@@ -25,6 +25,12 @@ export function MatchView({ matchId }: { matchId: bigint }) {
 
   const match = matches[0];
   const chess = useMemo(() => replay(moves), [moves]);
+  // Keep the newest move in view as the scoresheet grows.
+  const scoresheet = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const el = scoresheet.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [moves.length]);
 
   if (!match) {
     return (
@@ -67,33 +73,40 @@ export function MatchView({ matchId }: { matchId: bigint }) {
 
   const statusLine =
     status === "waiting"
-      ? "Waiting for an opponent…"
+      ? "Waiting for an opponent to join."
       : status === "finished"
         ? describeResult(match, users)
         : myColour
           ? myTurn
-            ? `Your move${chess.inCheck() ? " — check!" : ""}`
-            : "Opponent's move"
-          : `${chess.turn() === "w" ? "White" : "Black"} to move${chess.inCheck() ? " — check" : ""}`;
+            ? chess.inCheck()
+              ? "Your move. You're in check."
+              : "Your move."
+            : "Waiting for your opponent to move."
+          : `${chess.turn() === "w" ? "White" : "Black"} to move${chess.inCheck() ? ", in check." : "."}`;
 
   const top = myColour === "b" ? "white" : "black";
   const bottom = top === "white" ? "black" : "white";
-  const playerLabel = (side: "white" | "black") => (
-    <div
-      className={`player ${chess.turn() === side[0] && status === "playing" ? "to-move" : ""}`}
-    >
-      <span className={`swatch ${side}`} />
-      {displayName(users, match[side])}
-      {sameIdentity(match[side], identity) && (
-        <span className="muted"> (you)</span>
-      )}
-    </div>
-  );
+  const nameplate = (side: "white" | "black", position: "top" | "bottom") => {
+    const toMove = status === "playing" && chess.turn() === side[0];
+    return (
+      <div className={`nameplate ${position} ${toMove ? "to-move" : ""}`}>
+        <span className={`chip ${side}`} aria-label={side} />
+        <span className="name">{displayName(users, match[side])}</span>
+        {sameIdentity(match[side], identity) && (
+          <span className="you">You</span>
+        )}
+        {toMove && <span className="turn">To move</span>}
+      </div>
+    );
+  };
+  const latestIndex = notations.length - 1;
+
+  const commentaryProps = { matchId, moves, users };
 
   return (
     <div className="match">
       <div className="match-board">
-        {playerLabel(top)}
+        {nameplate(top, "top")}
         <Board
           chess={chess}
           orientation={myColour ?? "w"}
@@ -101,24 +114,51 @@ export function MatchView({ matchId }: { matchId: bigint }) {
           lastMove={last}
           onMove={play}
         />
-        {playerLabel(bottom)}
+        {nameplate(bottom, "bottom")}
+      </div>
+      <div className="match-live">
+        <header className="bug">
+          <h2>Match {String(match.id)}</h2>
+          {status === "playing" && (
+            <span className="live">
+              <span className="tally" />
+              Live
+            </span>
+          )}
+        </header>
+        <p className={`status ${status}`}>
+          {statusLine}
+          {!myColour && status === "playing" && (
+            <span className="muted"> You're watching.</span>
+          )}
+        </p>
+        {error && <p className="error">{error}</p>}
+        <Caption {...commentaryProps} />
       </div>
       <aside className="match-side">
-        <h2>Match #{String(match.id)}</h2>
-        <p className={`status ${status}`}>{statusLine}</p>
-        {!myColour && status === "playing" && (
-          <p className="muted">You are spectating.</p>
+        {rows.length > 0 && (
+          <ol className="moves" aria-label="Moves" ref={scoresheet}>
+            {rows.map((r) => (
+              <li key={r.moveNumber}>
+                <span className="number">{r.moveNumber}.</span>
+                <span
+                  className={
+                    (r.moveNumber - 1) * 2 === latestIndex ? "latest" : ""
+                  }
+                >
+                  {r.white}
+                </span>
+                <span
+                  className={
+                    (r.moveNumber - 1) * 2 + 1 === latestIndex ? "latest" : ""
+                  }
+                >
+                  {r.black ?? ""}
+                </span>
+              </li>
+            ))}
+          </ol>
         )}
-        {error && <p className="error">{error}</p>}
-        <ol className="moves">
-          {rows.map((r) => (
-            <li key={r.moveNumber}>
-              <span className="muted">{r.moveNumber}.</span>
-              <span>{r.white}</span>
-              <span>{r.black ?? ""}</span>
-            </li>
-          ))}
-        </ol>
         {myColour && status === "playing" && (
           <button className="danger" onClick={doResign}>
             Resign
@@ -127,7 +167,9 @@ export function MatchView({ matchId }: { matchId: bigint }) {
         {/* Keyed so moving to another match leaves this one's voice room. */}
         <VoicePanel key={String(matchId)} match={match} users={users} />
       </aside>
-      <Commentary matchId={matchId} moves={moves} users={users} />
+      <div className="match-talk">
+        <Transcript {...commentaryProps} />
+      </div>
     </div>
   );
 }

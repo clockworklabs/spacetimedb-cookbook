@@ -121,12 +121,15 @@ export function VoicePanel({ match, users }: Props) {
     <section className="voice">
       <h3>Voice</h3>
       <ul className="peers">
-        {inRoom.length === 0 && <li className="muted">Nobody's in voice.</li>}
+        {inRoom.length === 0 && (
+          <li className="empty">Nobody is on voice yet.</li>
+        )}
         {inRoom.map((p) => (
           <li
             key={p.id}
             className={isTalking(p.id, p.identity) ? "talking" : ""}
           >
+            <span className="tally" aria-hidden="true" />
             {displayName(users, p.identity)}
             {sameIdentity(p.identity, me) && (
               <span className="muted">(you)</span>
@@ -170,16 +173,28 @@ export function VoicePanel({ match, users }: Props) {
           Listening only: others can't hear you. {micProblem}
         </p>
       )}
-      {on && seated && !micProblem && !muted && (
-        <div className="meter" title="Your microphone level">
-          <div
-            style={{
-              width: `${Math.max(0, Math.min(100, ((micDb + 70) / 60) * 100))}%`,
-            }}
-          />
-        </div>
-      )}
+      {on && seated && !micProblem && !muted && <Meter db={micDb} />}
     </section>
+  );
+}
+
+const SEGMENTS = 20;
+
+/** Your mic level, as a row of segments; the top few light red. */
+function Meter({ db }: { db: number }) {
+  const level = Math.max(0, Math.min(1, (db + 70) / 60));
+  const lit = Math.round(level * SEGMENTS);
+  return (
+    <div className="meter" title="Your microphone level" aria-hidden="true">
+      {Array.from({ length: SEGMENTS }, (_, i) => (
+        <span
+          key={i}
+          className={[i < lit && "lit", i >= SEGMENTS - 4 && "hot"]
+            .filter(Boolean)
+            .join(" ")}
+        />
+      ))}
+    </div>
   );
 }
 
