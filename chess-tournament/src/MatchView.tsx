@@ -124,7 +124,13 @@ export function MatchView({ matchId }: { matchId: bigint }) {
           </button>
         )}
       </aside>
-      <Commentary matchId={matchId} moves={moves} users={users} />
+      {/* Keyed so a different match starts fresh, its history unspoken. */}
+      <Commentary
+        key={String(matchId)}
+        matchId={matchId}
+        moves={moves}
+        users={users}
+      />
     </div>
   );
 }

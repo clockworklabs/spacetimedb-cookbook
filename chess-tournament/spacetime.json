@@ -1,4 +1,5 @@
 {
   "server": "maincloud",
+  "database": "chess-tournament",
   "module-path": "./spacetimedb"
 }

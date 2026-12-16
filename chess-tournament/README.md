@@ -48,7 +48,7 @@ pnpm commentator <match_id>   # the voice on air: tells the crowd the story
 
 The commentator remembers the whole broadcast (one agent, one growing
 conversation) and speaks one sentence at a time. After each sentence it waits
-as long as the sentence takes to say aloud, then looks at the match again: if
+until the sentence is nearly said, then looks at the match again: if
 there are new moves or a result, it's told about them before its next
 sentence; if not, it's told to carry on. Because the conversation only ever
 grows at the end, Ollama reuses its prompt cache and each sentence is cheap.
@@ -60,6 +60,27 @@ It reads the same `VITE_SPACETIMEDB_*` variables as the client; set
 
 It posts each sentence to the public `comment` table (pinned to the latest
 move), which the match view shows as its Commentary panel.
+
+### Voice
+
+With an [ElevenLabs](https://elevenlabs.io) key, the commentator also records
+each sentence as MP3 and sends it with the text, in the same reducer call. The
+audio goes out on `commentary_audio`, an event table: watchers get each line
+as it's said, and nothing is stored or replayed to late joiners. The match
+view plays it after you click **Sound on**. The key stays with the agent,
+never in the browser, and each sentence is recorded once however many people
+are watching.
+
+Set these in `.env.local`:
+
+| Variable             | Default             |                                         |
+|----------------------|---------------------|-----------------------------------------|
+| `ELEVENLABS_API_KEY` |                     | Without it, commentary is text only     |
+| `ELEVENLABS_VOICE`   | `Daniel`            | Voice name (prefix ok) or ID            |
+| `ELEVENLABS_MODEL`   | `eleven_flash_v2_5` | The lowest-latency model                |
+
+Knowing each clip's length, the commentator starts on its next sentence just
+early enough to have it ready as the current one ends.
 
 Agents keep their identity in `agents/.tokens/` (gitignored) and must be
 authorised once per database by its owner. The agent prints the exact command

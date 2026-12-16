@@ -324,9 +324,15 @@ input {
   border-radius: 10px;
   padding: 1rem;
 }
+.commentary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
 .commentary h3 {
   font-size: 1rem;
-  margin: 0 0 0.5rem;
+  margin: 0;
 }
 .commentary article {
   margin-bottom: 1rem;

@@ -3,8 +3,9 @@
 //
 //   pnpm commentator <match_id>
 //
-// It speaks a sentence, waits as long as that sentence takes to say aloud, and
-// then looks at the match again. If anything has happened (a move, the result)
+// It speaks a sentence (as text, and through ElevenLabs as audio for the
+// browser to play), waits until the sentence is nearly said, and then looks at
+// the match again. If anything has happened (a move, the result)
 // it's told about all of it before the next sentence; if not, it's simply told
 // to carry on. Either way the conversation only ever grows at the end, so the
 // model's prompt cache stays warm and each new sentence is cheap.
@@ -19,6 +20,7 @@ import type { Match, Move, User } from "../src/module_bindings/types";
 import { describeResult, displayName, moveLabel } from "../src/game";
 import { unlessChanged } from "./shared/change-signal";
 import { chessAgent, trimHistory } from "./shared/model";
+import { openVoice, type Speech, type Voice } from "./shared/voice";
 import {
   duration,
   log,
@@ -47,7 +49,7 @@ Keep the tone tense, fascinating, puzzling, curious, intriguing. We're drawing t
 `;
 }
 
-/** How fast the commentator talks: each sentence takes this long to say. */
+/** How fast the commentator talks, for pacing when there's no audio. */
 const WORDS_PER_SECOND = 2.5;
 
 /** Sentences in a row without news before the commentator falls quiet. */
@@ -77,6 +79,7 @@ async function main() {
 
   // One agent for the whole broadcast: its history is its memory.
   const agent = chessAgent(systemPrompt(white, black));
+  const voice = await openVoice();
   let told: Told = { moveCount: 0, result: false };
   let sentencesWithoutNews = 0;
 
@@ -103,18 +106,24 @@ async function main() {
 
     // Everything in this snapshot is what we're about to talk about. Anything
     // that arrives while we speak waits for the next sentence.
+    const started = Date.now();
     const prompt = news
       ? briefing(s, told, white, black)
       : carryOn(s, white, black);
-    const sentence = await speak(agent, prompt);
+    const sentence = await write(agent, prompt);
     trimHistory(agent, MAX_HISTORY);
     told = { moveCount: s.moves.length, result: !!s.match.result };
     sentencesWithoutNews = news ? 0 : sentencesWithoutNews + 1;
 
-    await postCommentary(conn, matchId, s.moves.at(-1)!.id, sentence);
+    const speech = voice && (await record(voice, sentence));
+    await postCommentary(conn, matchId, s.moves.at(-1)!.id, sentence, speech);
     if (s.match.result) return stop("Signed off. Done.");
 
-    await sleep(speakingTime(sentence));
+    // The next sentence will take about as long to prepare as this one did,
+    // so start on it that much before this one finishes. The browser queues
+    // the audio, so sentences still never overlap.
+    const length = speech?.durationMs ?? speakingTime(sentence);
+    await sleep(length - (Date.now() - started));
   });
 
   conn.disconnect();
@@ -194,13 +203,28 @@ function speakingTime(sentence: string) {
   return (words / WORDS_PER_SECOND) * 1000;
 }
 
-/** Brief the commentator, and return the sentence it says on air. */
-async function speak(agent: Agent, prompt: string): Promise<string> {
+/** Brief the commentator, and return the next sentence it says on air. */
+async function write(agent: Agent, prompt: string): Promise<string> {
   log(`Producer:\n${prompt}`);
   const started = Date.now();
   const sentence = String(await agent.invoke(prompt)).trim();
-  log(`On air after ${duration(Date.now() - started)}: ${sentence}`);
+  log(`Written in ${duration(Date.now() - started)}: ${sentence}`);
   return sentence;
+}
+
+/** The sentence as audio, or null if ElevenLabs fails: it still goes out as text. */
+async function record(voice: Voice, sentence: string): Promise<Speech | null> {
+  const started = Date.now();
+  try {
+    const speech = await voice.say(sentence);
+    log(
+      `Recorded in ${duration(Date.now() - started)}: ${duration(speech.durationMs)} of audio`,
+    );
+    return speech;
+  } catch (err) {
+    log(`Could not record: ${(err as Error).message}`);
+    return null;
+  }
 }
 
 async function postCommentary(
@@ -208,10 +232,12 @@ async function postCommentary(
   matchId: bigint,
   moveId: bigint,
   text: string,
+  speech: Speech | null,
 ) {
+  const audio = speech?.mp3;
   await postComment(
     conn,
-    conn.reducers.postCommentary({ matchId, moveId, text }),
+    conn.reducers.postCommentary({ matchId, moveId, text, audio }),
   );
 }
 

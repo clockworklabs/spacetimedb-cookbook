@@ -46,6 +46,7 @@ import SetNameReducer from "./set_name_reducer";
 
 // Import all table schema definitions
 import CommentRow from "./comment_table";
+import CommentaryAudioRow from "./commentary_audio_table";
 import MatchRow from "./match_table";
 import MoveRow from "./move_table";
 import UserRow from "./user_table";
@@ -76,6 +77,15 @@ const tablesSchema = __schema({
       ],
     },
     CommentRow,
+  ),
+  commentaryAudio: __table(
+    {
+      name: "commentary_audio",
+      indexes: [],
+      constraints: [],
+      event: true,
+    },
+    CommentaryAudioRow,
   ),
   match: __table(
     {

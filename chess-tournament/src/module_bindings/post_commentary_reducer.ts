@@ -14,4 +14,5 @@ export default {
   matchId: __t.u64(),
   moveId: __t.u64(),
   text: __t.string(),
+  audio: __t.option(__t.byteArray()),
 };

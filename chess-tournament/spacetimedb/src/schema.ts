@@ -93,6 +93,18 @@ const comment = table(
   },
 );
 
+// The commentator's voice for one line of commentary, as MP3. An event table:
+// broadcast to whoever is watching at the time and never stored, so nobody
+// joining later hears old lines.
+const commentaryAudio = table(
+  { name: "commentary_audio", public: true, event: true },
+  {
+    commentId: t.u64(),
+    matchId: t.u64(),
+    mp3: t.array(t.u8()),
+  },
+);
+
 // Identities allowed to post as the commentator. Private, and maintained by
 // the database owner directly:
 //
@@ -104,7 +116,14 @@ const agent = table(
   },
 );
 
-const spacetimedb = schema({ user, match, move, comment, agent });
+const spacetimedb = schema({
+  user,
+  match,
+  move,
+  comment,
+  commentaryAudio,
+  agent,
+});
 export default spacetimedb;
 
 export type Ctx = ReducerCtx<InferSchema<typeof spacetimedb>>;

@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTable } from "spacetimedb/react";
 import { tables } from "./module_bindings";
 import type { Comment, Move, User } from "./module_bindings/types";
 import { displayName, moveLabel } from "./game";
+import { useCommentaryVoice } from "./speech";
 
 // Models write light markdown: paragraphs, **bold**, *italic*, `code`.
 // Render just that, as React elements, so no model output becomes HTML.
@@ -48,6 +49,10 @@ export function Commentary({ matchId, moves, users }: Props) {
   const [comments] = useTable(
     tables.comment.where((r) => r.matchId.eq(matchId)),
   );
+  // Off until clicked: browsers only allow speech after a user gesture.
+  const [soundOn, setSoundOn] = useState(false);
+  useCommentaryVoice(matchId, soundOn);
+
   if (comments.length === 0) return null;
 
   const newestFirst = [...comments].sort((a, b) =>
@@ -56,7 +61,16 @@ export function Commentary({ matchId, moves, users }: Props) {
 
   return (
     <section className="commentary">
-      <h3>Commentary</h3>
+      <header className="commentary-header">
+        <h3>Commentary</h3>
+        <button
+          className="secondary"
+          aria-pressed={soundOn}
+          onClick={() => setSoundOn((on) => !on)}
+        >
+          {soundOn ? "Sound off" : "Sound on"}
+        </button>
+      </header>
       {newestFirst.map((c) => {
         const move = moves.find((m) => m.id === c.moveId);
         return (
