@@ -1,6 +1,7 @@
 import { SenderError, t } from "spacetimedb/server";
 import spacetimedb from "../schema";
 import { findMatch, finish, replay, requireActive } from "../lib/match";
+import { deleteVoiceRoom } from "../lib/voice";
 
 export const createMatch = spacetimedb.reducer((ctx) => {
   ctx.db.match.insert({
@@ -23,6 +24,7 @@ export const cancelMatch = spacetimedb.reducer(
     if (row.white || row.black) {
       throw new SenderError("Cannot cancel a match that has started");
     }
+    deleteVoiceRoom(ctx, matchId);
     ctx.db.match.id.delete(matchId);
   },
 );

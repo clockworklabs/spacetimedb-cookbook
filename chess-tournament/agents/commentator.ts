@@ -3,11 +3,11 @@
 //
 //   pnpm commentator <match_id>
 //
-// It speaks a sentence (as text, and through ElevenLabs as audio for the
-// browser to play), waits until the sentence is nearly said, and then looks at
-// the match again. If anything has happened (a move, the result)
-// it's told about all of it before the next sentence; if not, it's simply told
-// to carry on. Either way the conversation only ever grows at the end, so the
+// It speaks each sentence into the match's voice room (through ElevenLabs and
+// the voip submodule), posting its text as the audio starts. As a sentence
+// nears its end it looks at the match again. If anything has happened (a move,
+// the result) it's told about all of it before the next sentence; if not, it's
+// simply told to carry on. Either way the conversation only ever grows at the end, so the
 // model's prompt cache stays warm and each new sentence is cheap.
 //
 // When nothing happens for a while it doesn't ramble forever: after a few
@@ -79,7 +79,14 @@ async function main() {
 
   // One agent for the whole broadcast: its history is its memory.
   const agent = chessAgent(systemPrompt(white, black));
-  const voice = await openVoice();
+
+  // Named, so the voice panel shows who's talking.
+  await conn.reducers.setName({ name: "Commentator" });
+  const voice = await openVoice((seq, flags, data) =>
+    conn.reducers.voip.send({ seq, flags, data }),
+  );
+  if (voice) await conn.reducers.joinVoice({ matchId });
+  const air = onAir(conn, matchId, voice);
   let told: Told = { moveCount: 0, result: false };
   let sentencesWithoutNews = 0;
 
@@ -116,14 +123,15 @@ async function main() {
     sentencesWithoutNews = news ? 0 : sentencesWithoutNews + 1;
 
     const speech = voice && (await record(voice, sentence));
-    await postCommentary(conn, matchId, s.moves.at(-1)!.id, sentence, speech);
-    if (s.match.result) return stop("Signed off. Done.");
+    const said = air.say(s.moves.at(-1)!.id, sentence, speech);
+    if (s.match.result) {
+      await said;
+      return stop("Signed off. Done.");
+    }
 
     // The next sentence will take about as long to prepare as this one did,
-    // so start on it that much before this one finishes. The browser queues
-    // the audio, so sentences still never overlap.
-    const length = speech?.durationMs ?? speakingTime(sentence);
-    await sleep(length - (Date.now() - started));
+    // so start on it that much before everything queued has been said.
+    await sleep(air.remaining() - (Date.now() - started));
   });
 
   conn.disconnect();
@@ -216,7 +224,7 @@ async function write(agent: Agent, prompt: string): Promise<string> {
 async function record(voice: Voice, sentence: string): Promise<Speech | null> {
   const started = Date.now();
   try {
-    const speech = await voice.say(sentence);
+    const speech = await voice.record(sentence);
     log(
       `Recorded in ${duration(Date.now() - started)}: ${duration(speech.durationMs)} of audio`,
     );
@@ -227,18 +235,36 @@ async function record(voice: Voice, sentence: string): Promise<Speech | null> {
   }
 }
 
-async function postCommentary(
-  conn: DbConnection,
-  matchId: bigint,
-  moveId: bigint,
-  text: string,
-  speech: Speech | null,
-) {
-  const audio = speech?.mp3;
-  await postComment(
-    conn,
-    conn.reducers.postCommentary({ matchId, moveId, text, audio }),
-  );
+/**
+ * The commentator's mouth. Sentences go on air one after another, never
+ * overlapping, each one's text posted as its audio starts. Without a voice, a
+ * sentence still takes as long as it would to say, so the pacing is the same.
+ */
+function onAir(conn: DbConnection, matchId: bigint, voice: Voice | null) {
+  let queue = Promise.resolve();
+  let freeAt = Date.now();
+
+  return {
+    /** Queue a sentence. Resolves once it has been said. */
+    say(moveId: bigint, text: string, speech: Speech | null): Promise<void> {
+      const length = speech?.durationMs ?? speakingTime(text);
+      freeAt = Math.max(freeAt, Date.now()) + length;
+      queue = queue
+        .then(async () => {
+          await postComment(
+            conn,
+            conn.reducers.postCommentary({ matchId, moveId, text }),
+          );
+          if (voice && speech) await voice.play(speech);
+          else await sleep(length);
+        })
+        // One sentence failing mustn't silence the rest of the broadcast.
+        .catch((err) => log(`Could not speak: ${(err as Error).message}`));
+      return queue;
+    },
+    /** How long until everything queued has been said. */
+    remaining: () => freeAt - Date.now(),
+  };
 }
 
 runAgent(main);

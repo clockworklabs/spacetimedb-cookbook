@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@pogly/spacetimedb-voip-client':
+        specifier: 0.1.1
+        version: 0.1.1
       '@strands-agents/sdk':
         specifier: ^1.23.0
         version: 1.23.0(@modelcontextprotocol/client@2.4.0)(@opentelemetry/api@1.10.0)(@smithy/types@4.19.0)(openai@6.49.0(@aws-sdk/credential-provider-node@3.972.92)(@smithy/signature-v4@5.7.5)(zod@4.6.7))(zod@4.6.7)
@@ -17,6 +20,9 @@ importers:
       openai:
         specifier: ^6.49.0
         version: 6.49.0(@aws-sdk/credential-provider-node@3.972.92)(@smithy/signature-v4@5.7.5)(zod@4.6.7)
+      opusscript:
+        specifier: ^0.1.1
+        version: 0.1.1
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -408,6 +414,9 @@ packages:
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
     engines: {node: '>=8.0.0'}
+
+  '@pogly/spacetimedb-voip-client@0.1.1':
+    resolution: {integrity: sha512-EzVUL+geyf7VQSd8HdmSb/b/+HpWqFxh31dIv0qU3TOjnzajHCxlP9tIE4mhmc7EpM/5YMdjauNgCT+vcV7wZg==}
 
   '@rolldown/pluginutils@1.0.0-rc.3':
     resolution: {integrity: sha512-eybk3TjzzzV97Dlj5c+XrBFW57eTNhzod66y9HrBlzJ6NsCrWCp/2kaPS3K9wJmurBC0Tdw4yPjXKZqlznim3Q==}
@@ -838,6 +847,9 @@ packages:
         optional: true
       zod:
         optional: true
+
+  opusscript@0.1.1:
+    resolution: {integrity: sha512-mL0fZZOUnXdZ78woRXp18lApwpp0lF5tozJOD1Wut0dgrA9WuQTgSels/CSmFleaAZrJi/nci5KOVtbuxeWoQA==}
 
   path-key@3.1.1:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
@@ -1435,6 +1447,8 @@ snapshots:
 
   '@opentelemetry/api@1.10.0': {}
 
+  '@pogly/spacetimedb-voip-client@0.1.1': {}
+
   '@rolldown/pluginutils@1.0.0-rc.3': {}
 
   '@rollup/rollup-android-arm-eabi@4.67.4':
@@ -1728,6 +1742,8 @@ snapshots:
       '@aws-sdk/credential-provider-node': 3.972.92
       '@smithy/signature-v4': 5.7.5
       zod: 4.6.7
+
+  opusscript@0.1.1: {}
 
   path-key@3.1.1: {}
 

@@ -27,13 +27,6 @@ export const Comment = __t.object("Comment", {
 });
 export type Comment = __Infer<typeof Comment>;
 
-export const CommentaryAudio = __t.object("CommentaryAudio", {
-  commentId: __t.u64(),
-  matchId: __t.u64(),
-  mp3: __t.byteArray(),
-});
-export type CommentaryAudio = __Infer<typeof CommentaryAudio>;
-
 // The tagged union or sum type for the algebraic type `EndReason`.
 export const EndReason = __t.enum("EndReason", {
   Checkmate: __t.unit(),

@@ -14,9 +14,11 @@
     "commentator": "tsx --env-file-if-exists=.env.local agents/commentator.ts"
   },
   "dependencies": {
+    "@pogly/spacetimedb-voip-client": "0.1.1",
     "@strands-agents/sdk": "^1.23.0",
     "chess.js": "^1.4.0",
     "openai": "^6.49.0",
+    "opusscript": "^0.1.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "spacetimedb": "2.14.*"

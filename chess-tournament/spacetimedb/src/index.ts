@@ -11,3 +11,4 @@ export { default } from "./schema";
 export * from "./reducers/user";
 export * from "./reducers/match";
 export * from "./reducers/comment";
+export * from "./reducers/voice";

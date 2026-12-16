@@ -5,6 +5,7 @@ import {
   type InferSchema,
   type ReducerCtx,
 } from "spacetimedb/server";
+import * as voip from "@pogly/spacetimedb-voip";
 
 // A player, identified by their SpacetimeDB identity. The row is created the
 // first time they set a name; until then clients show a shortened identity.
@@ -93,18 +94,6 @@ const comment = table(
   },
 );
 
-// The commentator's voice for one line of commentary, as MP3. An event table:
-// broadcast to whoever is watching at the time and never stored, so nobody
-// joining later hears old lines.
-const commentaryAudio = table(
-  { name: "commentary_audio", public: true, event: true },
-  {
-    commentId: t.u64(),
-    matchId: t.u64(),
-    mp3: t.array(t.u8()),
-  },
-);
-
 // Identities allowed to post as the commentator. Private, and maintained by
 // the database owner directly:
 //
@@ -121,8 +110,10 @@ const spacetimedb = schema({
   match,
   move,
   comment,
-  commentaryAudio,
   agent,
+  // Voice chat, mounted as a submodule: its tables and reducers live under
+  // `voip.` (voip.room, voip.peer, voip.send, ...). See reducers/voice.ts.
+  voip,
 });
 export default spacetimedb;
 

@@ -11,7 +11,12 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  commentId: __t.u64().name("comment_id"),
-  matchId: __t.u64().name("match_id"),
-  mp3: __t.byteArray().name("mp_3"),
+  id: __t.u64().primaryKey(),
+  name: __t.string(),
+  spatial: __t.bool(),
+  range: __t.f32(),
+  locked: __t.bool(),
+  maxPeers: __t.u32().name("max_peers"),
+  owner: __t.option(__t.identity()),
+  createdAt: __t.timestamp().name("created_at"),
 });

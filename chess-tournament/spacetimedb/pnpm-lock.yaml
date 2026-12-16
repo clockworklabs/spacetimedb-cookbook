@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@pogly/spacetimedb-voip':
+        specifier: 0.1.5
+        version: 0.1.5(spacetimedb@2.14.0)
+      chess.js:
+        specifier: ^1.4.0
+        version: 1.4.0
       spacetimedb:
         specifier: 2.14.*
         version: 2.14.0
@@ -18,8 +24,16 @@ importers:
 
 packages:
 
+  '@pogly/spacetimedb-voip@0.1.5':
+    resolution: {integrity: sha512-cQAbs0T+mO6kqmu76gbrrKsrerqYuvl4I2KtPwCSeEjqMQ+4XkJP6D5aSpQJVmj98nev2SVJZFhhGAYCzitJZA==}
+    peerDependencies:
+      spacetimedb: '>=2.13.0 <2.19.0'
+
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
+
+  chess.js@1.4.0:
+    resolution: {integrity: sha512-BBJgrrtKQOzFLonR0l+k64A98NLemPwNsCskwb+29bRwobUa4iTm51E1kwGPbWXAcfdDa18nad6vpPPKPWarqw==}
 
   headers-polyfill@4.0.3:
     resolution: {integrity: sha512-IScLbePpkvO846sIwOtOTDjutRMWdXdJmXdMvk6gCBHxFO8d+QKOQedyZSxFTTFYRSmlgSTDtXqqq4pcenBXLQ==}
@@ -80,7 +94,13 @@ packages:
 
 snapshots:
 
+  '@pogly/spacetimedb-voip@0.1.5(spacetimedb@2.14.0)':
+    dependencies:
+      spacetimedb: 2.14.0
+
   base64-js@1.5.1: {}
+
+  chess.js@1.4.0: {}
 
   headers-polyfill@4.0.3: {}
 

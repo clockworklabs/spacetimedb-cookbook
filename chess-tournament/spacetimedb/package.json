@@ -10,6 +10,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@pogly/spacetimedb-voip": "0.1.5",
     "chess.js": "^1.4.0",
     "spacetimedb": "2.14.*"
   },

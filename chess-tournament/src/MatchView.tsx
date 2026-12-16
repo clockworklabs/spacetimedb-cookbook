@@ -3,6 +3,7 @@ import { useReducer, useSpacetimeDB, useTable } from "spacetimedb/react";
 import { reducers, tables } from "./module_bindings";
 import { Board } from "./Board";
 import { Commentary } from "./Commentary";
+import { VoicePanel } from "./VoicePanel";
 import {
   describeResult,
   displayName,
@@ -123,14 +124,10 @@ export function MatchView({ matchId }: { matchId: bigint }) {
             Resign
           </button>
         )}
+        {/* Keyed so moving to another match leaves this one's voice room. */}
+        <VoicePanel key={String(matchId)} match={match} users={users} />
       </aside>
-      {/* Keyed so a different match starts fresh, its history unspoken. */}
-      <Commentary
-        key={String(matchId)}
-        matchId={matchId}
-        moves={moves}
-        users={users}
-      />
+      <Commentary matchId={matchId} moves={moves} users={users} />
     </div>
   );
 }

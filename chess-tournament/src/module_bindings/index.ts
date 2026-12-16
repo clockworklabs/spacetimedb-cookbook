@@ -37,6 +37,7 @@ import {
 import CancelMatchReducer from "./cancel_match_reducer";
 import CreateMatchReducer from "./create_match_reducer";
 import JoinMatchReducer from "./join_match_reducer";
+import JoinVoiceReducer from "./join_voice_reducer";
 import MakeMoveReducer from "./make_move_reducer";
 import PostCommentaryReducer from "./post_commentary_reducer";
 import ResignReducer from "./resign_reducer";
@@ -46,10 +47,24 @@ import SetNameReducer from "./set_name_reducer";
 
 // Import all table schema definitions
 import CommentRow from "./comment_table";
-import CommentaryAudioRow from "./commentary_audio_table";
 import MatchRow from "./match_table";
 import MoveRow from "./move_table";
 import UserRow from "./user_table";
+
+// Import namespace table schema definitions
+import Voip_PeerRow from "./voip/peer_table";
+import Voip_PacketRow from "./voip/packet_table";
+import Voip_ListenRow from "./voip/listen_table";
+import Voip_RoomRow from "./voip/room_table";
+
+// Import namespace reducer arg schemas
+import Voip_CreateRoomReducer from "./voip/create_room_reducer";
+import Voip_JoinReducer from "./voip/join_reducer";
+import Voip_LeaveReducer from "./voip/leave_reducer";
+import Voip_ModerateReducer from "./voip/moderate_reducer";
+import Voip_SendReducer from "./voip/send_reducer";
+import Voip_SetDeafenedReducer from "./voip/set_deafened_reducer";
+import Voip_SetMutedReducer from "./voip/set_muted_reducer";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -77,15 +92,6 @@ const tablesSchema = __schema({
       ],
     },
     CommentRow,
-  ),
-  commentaryAudio: __table(
-    {
-      name: "commentary_audio",
-      indexes: [],
-      constraints: [],
-      event: true,
-    },
-    CommentaryAudioRow,
   ),
   match: __table(
     {
@@ -148,6 +154,102 @@ const tablesSchema = __schema({
     },
     UserRow,
   ),
+  "voip.peer": __table(
+    {
+      name: "voip.peer",
+      indexes: [
+        {
+          accessor: "id",
+          name: "peer_id_idx_btree",
+          algorithm: "btree",
+          columns: ["id"],
+        },
+        {
+          accessor: "identity",
+          name: "peer_identity_idx_btree",
+          algorithm: "btree",
+          columns: ["identity"],
+        },
+        {
+          accessor: "roomId",
+          name: "peer_room_id_idx_btree",
+          algorithm: "btree",
+          columns: ["roomId"],
+        },
+      ],
+      constraints: [
+        { name: "peer_id_key", constraint: "unique", columns: ["id"] },
+        {
+          name: "peer_identity_key",
+          constraint: "unique",
+          columns: ["identity"],
+        },
+      ],
+    },
+    Voip_PeerRow,
+  ),
+  "voip.packet": __table(
+    {
+      name: "voip.packet",
+      indexes: [],
+      constraints: [],
+      event: true,
+    },
+    Voip_PacketRow,
+  ),
+  "voip.listen": __table(
+    {
+      name: "voip.listen",
+      indexes: [
+        {
+          accessor: "audience",
+          name: "listen_audience_idx_btree",
+          algorithm: "btree",
+          columns: ["audience"],
+        },
+        {
+          accessor: "id",
+          name: "listen_id_idx_btree",
+          algorithm: "btree",
+          columns: ["id"],
+        },
+        {
+          accessor: "listener",
+          name: "listen_listener_idx_btree",
+          algorithm: "btree",
+          columns: ["listener"],
+        },
+      ],
+      constraints: [
+        { name: "listen_id_key", constraint: "unique", columns: ["id"] },
+      ],
+    },
+    Voip_ListenRow,
+  ),
+  "voip.room": __table(
+    {
+      name: "voip.room",
+      indexes: [
+        {
+          accessor: "id",
+          name: "room_id_idx_btree",
+          algorithm: "btree",
+          columns: ["id"],
+        },
+        {
+          accessor: "name",
+          name: "room_name_idx_btree",
+          algorithm: "btree",
+          columns: ["name"],
+        },
+      ],
+      constraints: [
+        { name: "room_id_key", constraint: "unique", columns: ["id"] },
+        { name: "room_name_key", constraint: "unique", columns: ["name"] },
+      ],
+    },
+    Voip_RoomRow,
+  ),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -155,10 +257,26 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_match", CancelMatchReducer),
   __reducerSchema("create_match", CreateMatchReducer),
   __reducerSchema("join_match", JoinMatchReducer),
+  __reducerSchema("join_voice", JoinVoiceReducer),
   __reducerSchema("make_move", MakeMoveReducer),
   __reducerSchema("post_commentary", PostCommentaryReducer),
   __reducerSchema("resign", ResignReducer),
   __reducerSchema("set_name", SetNameReducer),
+  __reducerSchema(
+    "voip.create_room",
+    Voip_CreateRoomReducer,
+    "voip.createRoom",
+  ),
+  __reducerSchema("voip.join", Voip_JoinReducer, "voip.join"),
+  __reducerSchema("voip.leave", Voip_LeaveReducer, "voip.leave"),
+  __reducerSchema("voip.moderate", Voip_ModerateReducer, "voip.moderate"),
+  __reducerSchema("voip.send", Voip_SendReducer, "voip.send"),
+  __reducerSchema(
+    "voip.set_deafened",
+    Voip_SetDeafenedReducer,
+    "voip.setDeafened",
+  ),
+  __reducerSchema("voip.set_muted", Voip_SetMutedReducer, "voip.setMuted"),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
@@ -179,13 +297,43 @@ const REMOTE_MODULE = {
 >;
 
 /** The tables available in this remote SpacetimeDB module. Each table reference doubles as a query builder. */
-export const tables: __QueryBuilder<typeof tablesSchema.schemaType> =
-  __makeQueryBuilder(tablesSchema.schemaType);
+const __qb = __makeQueryBuilder(tablesSchema.schemaType);
+export const tables = {
+  comment: __qb.comment,
+  match: __qb.match,
+  move: __qb.move,
+  user: __qb.user,
+  voip: {
+    peer: __qb["voip.peer"],
+    packet: __qb["voip.packet"],
+    listen: __qb["voip.listen"],
+    room: __qb["voip.room"],
+  },
+} as const;
 
 /** The reducers available in this remote SpacetimeDB module. */
-export const reducers = __convertToAccessorMap(
+const __reducerAccessors = __convertToAccessorMap(
   reducersSchema.reducersType.reducers,
 );
+export const reducers = {
+  cancelMatch: __reducerAccessors.cancelMatch,
+  createMatch: __reducerAccessors.createMatch,
+  joinMatch: __reducerAccessors.joinMatch,
+  joinVoice: __reducerAccessors.joinVoice,
+  makeMove: __reducerAccessors.makeMove,
+  postCommentary: __reducerAccessors.postCommentary,
+  resign: __reducerAccessors.resign,
+  setName: __reducerAccessors.setName,
+  voip: {
+    createRoom: __reducerAccessors["voip.createRoom"],
+    join: __reducerAccessors["voip.join"],
+    leave: __reducerAccessors["voip.leave"],
+    moderate: __reducerAccessors["voip.moderate"],
+    send: __reducerAccessors["voip.send"],
+    setDeafened: __reducerAccessors["voip.setDeafened"],
+    setMuted: __reducerAccessors["voip.setMuted"],
+  },
+} as const;
 
 /** The procedures available in this remote SpacetimeDB module. */
 export const procedures = __convertToAccessorMap(proceduresSchema.procedures);

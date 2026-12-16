@@ -324,15 +324,50 @@ input {
   border-radius: 10px;
   padding: 1rem;
 }
-.commentary-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.5rem;
-}
 .commentary h3 {
   font-size: 1rem;
-  margin: 0;
+  margin: 0 0 0.5rem;
+}
+
+/* Voice chat, in the match sidebar. */
+.voice {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.voice h3 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+.peers {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+.peers li {
+  padding: 0.2rem 0;
+  display: flex;
+  gap: 0.4rem;
+}
+.peers li.talking {
+  color: var(--accent);
+  font-weight: 600;
+}
+.voice-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.meter {
+  height: 6px;
+  margin-top: 0.75rem;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.meter > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 80ms linear;
 }
 .commentary article {
   margin-bottom: 1rem;

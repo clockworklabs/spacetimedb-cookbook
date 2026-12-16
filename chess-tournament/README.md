@@ -63,15 +63,22 @@ move), which the match view shows as its Commentary panel.
 
 ### Voice
 
-With an [ElevenLabs](https://elevenlabs.io) key, the commentator also records
-each sentence as MP3 and sends it with the text, in the same reducer call. The
-audio goes out on `commentary_audio`, an event table: watchers get each line
-as it's said, and nothing is stored or replayed to late joiners. The match
-view plays it after you click **Sound on**. The key stays with the agent,
-never in the browser, and each sentence is recorded once however many people
-are watching.
+Each match has a voice room, through the
+[voip module](https://spacetimedb.com/modules/voip)
+(`@pogly/spacetimedb-voip`, mounted as the `voip` submodule). The two players
+and the commentator can talk; anyone else who joins listens. The room is
+created, locked, the first time someone joins (`joinVoice`), and is deleted
+if the match is cancelled. Audio travels as 20 ms Opus frames on the
+submodule's `voip.packet` event table, which a row-level-security filter
+delivers only to the people in the room.
 
-Set these in `.env.local`:
+In the match view, the Voice panel's **Join voice** (players) or **Listen in**
+(spectators) turns on speakers and, for players, the mic.
+
+With an [ElevenLabs](https://elevenlabs.io) key, the commentator speaks into
+the room too. It records each sentence as raw 24 kHz audio, encodes it to Opus
+itself, and sends the frames at real-time pace with `voip.send`, posting the
+sentence's text as its audio starts. Set these in `.env.local`:
 
 | Variable             | Default             |                                         |
 |----------------------|---------------------|-----------------------------------------|
