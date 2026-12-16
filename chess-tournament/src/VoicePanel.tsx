@@ -14,6 +14,18 @@ type Props = { match: Match; users: readonly User[] };
 
 type Packet = Parameters<VoipClient["receive"]>[0];
 
+// Who this listener has muted for themselves, by identity, so it survives a
+// reload and the speaker rejoining (which gives them a new peer id).
+const SILENCED_KEY = "voice/muted-for-me";
+
+function loadSilenced(): ReadonlySet<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(SILENCED_KEY) ?? "[]"));
+  } catch {
+    return new Set();
+  }
+}
+
 export function VoicePanel({ match, users }: Props) {
   const { identity: me, getConnection } = useSpacetimeDB();
   const conn = getConnection() as DbConnection | null;
@@ -27,12 +39,22 @@ export function VoicePanel({ match, users }: Props) {
     sameIdentity(who, me),
   );
 
+  const [silenced, setSilenced] = useState(loadSilenced);
+  const isSilenced = (who: Identity) => silenced.has(who.toHexString());
+  // The peer ids we're dropping packets for, read by the packet callback.
+  const silencedIds = useRef<ReadonlySet<number>>(new Set());
+  silencedIds.current = new Set(
+    peers.filter((p) => isSilenced(p.identity)).map((p) => p.id),
+  );
+
   const voip = useRef<VoipClient | null>(null);
   const subscription = useRef<{ unsubscribe(): void } | null>(null);
-  // One stable callback, so removeOnInsert can find it again.
-  const onPacket = useRef((_ctx: unknown, p: Packet) =>
-    voip.current?.receive(p),
-  ).current;
+  // One stable callback, so removeOnInsert can find it again. Muted speakers'
+  // packets never reach the decoder: setVolume would be forgotten whenever
+  // the library drops a speaker who has gone quiet.
+  const onPacket = useRef((_ctx: unknown, p: Packet) => {
+    if (!silencedIds.current.has(p.speaker)) voip.current?.receive(p);
+  }).current;
 
   const [on, setOn] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -108,6 +130,26 @@ export function VoicePanel({ match, users }: Props) {
     setMicProblem(undefined);
   }
 
+  /** Mute or unmute someone else, for this listener only. */
+  function toggleSilenced(speaker: number, who: Identity) {
+    const hex = who.toHexString();
+    const next = new Set(silenced);
+    if (next.has(hex)) {
+      next.delete(hex);
+    } else {
+      next.add(hex);
+      // Cut them off now, rather than letting buffered audio play out.
+      voip.current?.removeSpeaker(speaker);
+      setTalking((prev) => {
+        const without = new Set(prev);
+        without.delete(speaker);
+        return without;
+      });
+    }
+    localStorage.setItem(SILENCED_KEY, JSON.stringify([...next]));
+    setSilenced(next);
+  }
+
   function toggleMute() {
     voip.current?.setMuted(!muted);
     void conn?.reducers.voip.setMuted({ muted: !muted });
@@ -124,23 +166,61 @@ export function VoicePanel({ match, users }: Props) {
         {inRoom.length === 0 && (
           <li className="empty">Nobody is on voice yet.</li>
         )}
-        {inRoom.map((p) => (
-          <li
-            key={p.id}
-            className={isTalking(p.id, p.identity) ? "talking" : ""}
-          >
-            <span className="tally" aria-hidden="true" />
-            {displayName(users, p.identity)}
-            {sameIdentity(p.identity, me) && (
-              <span className="muted">(you)</span>
-            )}
-            {(p.muted || p.serverMuted) && (
-              <span className="muted">
-                {p.serverMuted ? "listening" : "muted"}
-              </span>
-            )}
-          </li>
-        ))}
+        {inRoom.map((p) => {
+          const name = displayName(users, p.identity);
+          const isMe = sameIdentity(p.identity, me);
+          const mutedForMe = !isMe && isSilenced(p.identity);
+          // Your own row mutes your mic, which everyone sees. Anyone else's
+          // mutes them for you alone. Listeners can't speak, so need neither.
+          const toggle = isMe
+            ? on &&
+              seated &&
+              !micProblem && (
+                <button
+                  className="peer-toggle"
+                  aria-pressed={muted}
+                  aria-label={muted ? "Unmute your mic" : "Mute your mic"}
+                  onClick={toggleMute}
+                >
+                  {muted ? "Unmute" : "Mute"}
+                </button>
+              )
+            : !p.serverMuted && (
+                <button
+                  className="peer-toggle"
+                  aria-pressed={mutedForMe}
+                  aria-label={mutedForMe ? `Unmute ${name}` : `Mute ${name}`}
+                  onClick={() => toggleSilenced(p.id, p.identity)}
+                >
+                  {mutedForMe ? "Unmute" : "Mute"}
+                </button>
+              );
+          return (
+            <li
+              key={p.id}
+              className={[
+                isTalking(p.id, p.identity) && "talking",
+                mutedForMe && "silenced",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              <span className="tally" aria-hidden="true" />
+              <span className="peer-name">{name}</span>
+              {isMe && <span className="muted">You</span>}
+              {mutedForMe ? (
+                <span className="muted">Muted for you</span>
+              ) : (
+                (p.muted || p.serverMuted) && (
+                  <span className="muted">
+                    {p.serverMuted ? "Listening" : "Muted"}
+                  </span>
+                )
+              )}
+              {toggle}
+            </li>
+          );
+        })}
       </ul>
       <div className="voice-actions">
         {!on ? (
@@ -149,11 +229,6 @@ export function VoicePanel({ match, users }: Props) {
           </button>
         ) : (
           <>
-            {seated && !micProblem && (
-              <button className="secondary" onClick={toggleMute}>
-                {muted ? "Unmute" : "Mute"}
-              </button>
-            )}
             {seated && micProblem && (
               <button
                 className="secondary"

@@ -700,6 +700,26 @@ input:focus-visible {
 .peers li.talking .tally {
   visibility: visible;
 }
+.peers li.silenced .peer-name {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--tally);
+}
+.peers .peer-toggle {
+  margin-left: auto;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.9375rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--rule);
+}
+.peers .peer-toggle:hover {
+  background: var(--studio-raised);
+  border-color: var(--muted);
+}
+.peers .peer-toggle[aria-pressed="true"] {
+  border-color: var(--tally);
+}
 .peers li.empty {
   color: var(--muted);
 }
